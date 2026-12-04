@@ -10,7 +10,7 @@ getMembershipProbs(object)
 \S4method{getMembershipProbs}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A tibble with a \code{subjID} column followed by one probability column

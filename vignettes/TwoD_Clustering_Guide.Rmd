@@ -83,6 +83,11 @@ library(MultiConnector)
 library(tibble)
 library(dplyr)
 library(ggplot2)
+library(future)
+
+# Keep vignette builds sequential. Users can select multisession or a scheduler
+# backend with future::plan() before running the modelling calls.
+workers <- 1L
 
 # Load the MCL dataset
 # This dataset contains two-dimensional time series data
@@ -184,8 +189,7 @@ file_crosslog = system.file("Data/MCL/MCLTwoD_CrossLog.rds", package="MultiConne
 if(file.exists(file_crosslog)){
   CrossLogLikePlot = readRDS(file_crosslog)
 } else {
-CrossLogLikePlot <- estimatepDimension(Data, p=2:6, cores=5)
-saveRDS(CrossLogLikePlot, paste0(system.file("Data/MCL/", package="MultiConnector"), "MCLTwoD_CrossLog.rds" ) )
+CrossLogLikePlot <- estimatepDimension(Data, p=2:6, cores=workers)
 }
 
 # Display the results
@@ -234,9 +238,8 @@ clusters <- estimateCluster(Data,
                            G = 2:6,           # Test 2-6 clusters
                            p = optimal_p,     # Use optimal spline dimensions for both measurements
                            runs = 20,         # Multiple runs for stability
-                           cores = 5)         # Parallel processing
+                           cores = workers)   # Backend selected with future::plan()
 
-saveRDS(clusters, paste0(system.file("Data/MCL/", package="MultiConnector"), "MCLTwoD_Clustering.rds" ) )
 }
 
 ```
@@ -487,9 +490,10 @@ Performing subclustering analysis on Cluster 3.
 # Get cluster assignments
 cluster_assignments <- getClusters(ClusterData)
 
-# Select subjects from cluster 3
-cluster3_subjects <- cluster_assignments %>% 
-  filter(cluster == 3) %>% 
+# Select subjects from the third labelled cluster
+target_cluster <- getClusterNames(ClusterData)[3]
+cluster3_subjects <- cluster_assignments %>%
+  filter(as.character(cluster) == target_cluster) %>%
   pull(subjID)
 
 # Create subset data for subclustering
@@ -515,9 +519,8 @@ subClusters <- estimateCluster(subData,
                               G = 2:5,           # Test fewer clusters for subset
                               p = optimal_p,     # Use same spline dimensions
                               runs = 20,         # Multiple runs for stability
-                              cores = 5)
+                              cores = workers)
 
-saveRDS(clusters, paste0(system.file("Data/MCL/", package="MultiConnector"), "MCLTwoD_SubClustering.rds" ) )
 }
 
 # Plot subclustering results

@@ -1,0 +1,31 @@
+citHeader("To cite MultiConnector in publications, use:")
+
+bibentry(
+  bibtype = "Manual",
+  title = "MultiConnector: Functional Clustering of Multivariate Longitudinal Data",
+  author = c(
+    person("Francesca", "Cordero"),
+    person("Simone", "Pernice"),
+    person("Roberta", "Sirovich")
+  ),
+  year = "2026",
+  note = "R package version 1.0.0",
+  url = "https://github.com/qBioTurin/MultiConnector"
+)
+
+citHeader("The functional clustering model is described in:")
+
+bibentry(
+  bibtype = "Article",
+  title = "Clustering for Sparsely Sampled Functional Data",
+  author = c(
+    person("Gareth M.", "James"),
+    person("Catherine A.", "Sugar")
+  ),
+  journal = "Journal of the American Statistical Association",
+  year = "2003",
+  volume = "98",
+  number = "462",
+  pages = "397--408",
+  doi = "10.1198/016214503000189"
+)

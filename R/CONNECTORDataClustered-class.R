@@ -31,6 +31,24 @@ setClass(
   )
 )
 
+setValidity("CONNECTORDataClustered", function(object) {
+  errors <- character()
+  required_metrics <- c("fDB", "TT", "G", "Sil")
+  if (!all(required_metrics %in% names(object@TTandfDBandSil))) {
+    errors <- c(errors, "TTandfDBandSil is missing required metric columns")
+  }
+  if (!all(c("cfit", "pred") %in% names(object@CfitandParameters))) {
+    errors <- c(errors, "CfitandParameters must contain cfit and pred")
+  }
+  if (!all(c("CData", "TimeGrids", "S", "FullS") %in% names(object@KData))) {
+    errors <- c(errors, "KData is missing required preprocessed components")
+  }
+  if (length(object@cluster.names) > 0L && anyDuplicated(object@cluster.names)) {
+    errors <- c(errors, "cluster.names must be unique")
+  }
+  if (length(errors) == 0L) TRUE else errors
+})
+
 # Method to extract annotations for both classes
 #' List available annotation columns
 #'
@@ -322,6 +340,7 @@ setGeneric("clusterDistribution", function(object, feature,
 setMethod(
   "clusterDistribution", signature(object = "CONNECTORDataClustered"),
   function(object, feature,
+           include_percentages = FALSE,
            include_totals = TRUE) {
     # Get annotations and cluster assignments
     annotations <- object@KData$annotations
@@ -368,7 +387,7 @@ setMethod(
     # Rename cluster columns with "cluster" prefix and custom names
     for (i in seq_along(cluster_cols)) {
       old_name <- cluster_cols[i]
-      cluster_idx <- as.integer(old_name)
+      cluster_idx <- if (grepl("^[0-9]+$", old_name)) as.integer(old_name) else NA_integer_
       if (!is.na(cluster_idx) && cluster_idx <= length(cluster_names)) {
         new_name <- paste0(cluster_names[cluster_idx])
       } else {
@@ -399,9 +418,6 @@ setMethod(
         result_df[[f]] <- as.character(result_df[[f]])
         total_row[[f]] <- as.character(total_row[[f]])
       }
-      result_df <- bind_rows(result_df, total_row)
-
-      # Bind the total row
       result_df <- bind_rows(result_df, total_row)
 
       # Add total column: sum across all cluster columns for each row

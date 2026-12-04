@@ -10,7 +10,7 @@ truncate(data, feature = NULL, truncTime = NULL, labels = NULL, measure = NULL)
 \S4method{truncate}{CONNECTORData}(data, truncTime = NULL, measure = NULL)
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{feature, labels}{Deprecated placeholders retained in the generic for
 compatibility. They are not used by the \code{CONNECTORData} method.}
@@ -24,7 +24,7 @@ temporal restriction is applied.}
 applies the operation to all measures.}
 }
 \value{
-A new \linkS4class{CONNECTORData} object containing the retained
+A new \link[=CONNECTORData-class]{CONNECTORData} object containing the retained
 observations. A truncation summary is printed as a side effect.
 }
 \description{

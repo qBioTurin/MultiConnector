@@ -1,502 +1,311 @@
 # MultiConnector
 
-
-> **⚠️ CONFIDENTIAL - UNPUBLISHED PACKAGE**  
-> This package is currently under development and has not been published yet. All content, code, and documentation are confidential and proprietary. Please do not distribute or share without explicit permission.
-
-[![R-CMD-check](https://github.com/qBioTurin/MultiConnector/workflows/R-CMD-check/badge.svg)](https://github.com/qBioTurin/MultiConnector/actions)
-[![CRAN status](https://www.r-pkg.org/badges/version/MultiConnector)](https://CRAN.R-project.org/package=MultiConnector)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-
 <p align="center">
-  <img src="./inst/Images/multiconnectorLogo.png" alt="MultiConnector Logo" width="200">
+  <img src="inst/Images/multiconnectorLogo.png" alt="MultiConnector logo" width="180">
 </p>
 
+MultiConnector is an R package for model-based functional clustering of
+irregular, multivariate longitudinal data. It represents each measure with a
+natural-spline basis and implements the clustering model of James and Sugar
+(2003). The package supports data preparation, spline-dimension selection,
+model selection, validation, visualisation, classification of new curves,
+parallel CPU execution, and optional GPU-accelerated assessment.
 
-## Overview
+## Main features
 
-**MultiConnector** is an R package for functional clustering analysis of multi-dimensional time series data. It implements the James & Sugar (2003) functional clustering model to identify distinct patterns in longitudinal data, making it particularly useful for biomedical research, growth studies, and longitudinal data analysis where curves need to be grouped based on their shape and temporal behavior.
-
-### Key Features
-
-- **Functional Clustering**: Advanced clustering based on curve shapes rather than individual time points
-- **Multi-dimensional Support**: Handle multiple measurements per subject simultaneously
-- **Spline-based Modeling**: Natural cubic splines capture complex curve patterns
-- **Comprehensive Validation**: Built-in quality metrics including silhouette analysis and entropy measures
-- **Rich Visualizations**: Specialized plots for cluster exploration, validation, and interpretation
-- **Parallel Processing**: Speed up analysis with multi-core support
-- **Flexible Data Input**: Support for Excel, CSV files, and R tibbles
+- Handles one or more longitudinal measures per subject.
+- Accepts irregular observation times and different numbers of observations.
+- Selects measure-specific spline dimensions by cross-validation.
+- Compares candidate numbers of clusters and independent random starts.
+- Reports total tightness, functional Davies--Bouldin index, and silhouette.
+- Uses `future` automatically when `cores > 1`.
+- Prevents BLAS/OpenMP oversubscription inside parallel workers.
+- Provides a separate, optional `torch` GPU path.
+- Uses S4 objects with documented accessors, plotting, and validation methods.
 
 ## Installation
 
-### From GitHub (Recommended)
+Install the development version from GitHub:
 
 ```r
-# Install devtools if you haven't already
-install.packages("devtools")
-
-# Install MultiConnector from GitHub
-devtools::install_github("qBioTurin/MultiConnector")
+install.packages("remotes")
+remotes::install_github("qBioTurin/MultiConnector", build_vignettes = TRUE)
 ```
 
-### Dependencies
-
-MultiConnector requires R ≥ 4.0.0 and several packages that will be automatically installed:
+The default CPU path does not require `torch`. Optional parallel and GPU
+dependencies can be installed with:
 
 ```r
-# Core dependencies
-packages <- c("dplyr", "ggplot2", "splines", "Matrix", "parallel", 
-              "readxl", "readr", "tibble", "magrittr", "patchwork")
-install.packages(packages)
-
-if (!require(devtools)) {
-    install.packages('devtools')
-}
-devtools::install_github('erocoar/gghalves')
+install.packages(c("future", "future.apply", "parallelly", "torch"))
 ```
 
-## Data Format Requirements
+After installing `torch`, follow its platform-specific instructions to install
+the native runtime. CUDA or Apple MPS must be available to use
+`estimateClusterGPU()`; the function does not silently fall back to the CPU.
 
-### Time Series File
+## Input data
 
-Your time series data should contain:
+Longitudinal measurements must be in long format with four columns:
 
-- `subjID`: Subject/sample identifier
-- `time`: Time points
-- `measureID`: Measurement type identifier (for multi-dimensional data)
-- `value`: Observed values
+| Column | Meaning |
+|---|---|
+| `subjID` | Subject identifier |
+| `measureID` | Longitudinal measure or marker |
+| `time` | Observation time |
+| `value` | Observed value |
 
-### Annotations File
-Your annotations should contain:
+Annotations contain one row per subject and must include `subjID`. Additional
+columns can contain treatment, outcome, demographic, or other subject-level
+features.
 
-- `subjID`: Subject identifier (matching time series)
+```r
+curves <- data.frame(
+  subjID = rep(c("S1", "S2", "S3"), each = 4),
+  measureID = "marker",
+  time = rep(0:3, 3),
+  value = c(1, 2, 4, 7, 2, 3, 3, 4, 7, 5, 3, 1)
+)
 
-- Additional feature columns (e.g., treatment, gender, outcome)
+annotations <- data.frame(
+  subjID = c("S1", "S2", "S3"),
+  group = c("A", "A", "B")
+)
 
-### Supported Formats
-
-- Excel files (`.xlsx`, `.xls`)
-- CSV/text files (`.csv`, `.txt`)
-- R tibbles (for programmatic use)
-
-## Terminology and Notation
-
-Understanding the key terms and notation used throughout MultiConnector:
-
-| Term | Definition |
-|------|------------|
-| **Measure** | A given dimension of the functional data (identified by `measureID`) |
-| **Observation** | The discrete sampled curve of a specific measure |
-| **Subject** | The connection of the samples among the different measures (identified by `subjID`) |
-| **Time** | The time point of a single observation characterizing the set of points in the sample |
-| **Functional Data** | The complete set of multiple measures for the same subject (`subjID`) |
-| **Feature** | A characteristic or attribute associated with each subject (`subjID`) |
-| **Annotations** | The complete set of features associated with each subject |
-| **p** | Spline dimension - determines the complexity of curve fitting |
-| **G** | Number of clusters to identify in the data |
-| **h** | Latent factor dimension - reduces dimensionality in clustering space |
-
-### Data Structure Relationships
-
-```
-Subject (subjID) ──┬── Measure 1 (measureID) ──── Observations (time, value)
-                   ├── Measure 2 (measureID) ──── Observations (time, value)
-                   ├── ...
-                   └── Features (annotations)
+library(MultiConnector)
+connector_data <- ConnectorData(curves, annotations)
 ```
 
-**Example:**
-- **Subject**: Patient_001
-- **Measures**: Blood pressure, Heart rate, Temperature
-- **Observations**: Time series of values for each measure
-- **Features**: Age, Gender, Treatment group
-- **Functional Data**: All measures combined for Patient_001
+`ConnectorData()` also accepts CSV, delimited text, and Excel files.
 
-## Key Functions
+## Standard workflow
+
+The following workflow uses the ovarian-cancer example distributed with the
+package:
+
+```r
+time_series_path <- system.file(
+  "Data/OvarianCancer/Ovarian_TimeSeries.xlsx",
+  package = "MultiConnector"
+)
+annotation_path <- system.file(
+  "Data/OvarianCancer/Ovarian_Annotations.csv",
+  package = "MultiConnector"
+)
+connector_data <- ConnectorData(time_series_path, annotation_path)
+```
+
+### 1. Inspect the data
+
+```r
+show(connector_data)
+getMeasures(connector_data)
+getAnnotations(connector_data)
+plot(connector_data)
+```
+
+### 2. Select spline dimensions
+
+```r
+p_search <- estimatepDimension(
+  connector_data,
+  p = 2:6,
+  cores = 4,
+  seed = 68511
+)
+
+p_vector <- p_search$p_suggested
+p_search$summary
+```
+
+Each measure is evaluated separately. For small datasets, `cores = 1` can be
+faster because it avoids worker startup and data serialisation.
+
+### 3. Fit candidate clustering solutions
+
+```r
+fits <- estimateCluster(
+  connector_data,
+  G = 2:6,
+  p = p_vector,
+  runs = 50,
+  cores = 4,
+  seed = 68511
+)
+
+plot(fits)
+```
+
+`estimateCluster()` is the CPU implementation and the default entry point.
+Equivalent initial partitions are fitted only once, while their frequency is
+retained for model selection.
+
+### 4. Select and validate a solution
+
+```r
+selected <- selectCluster(fits, G = 3, best = "MinfDB")
+
+plot(selected)
+validation <- validateCluster(selected)
+validation$plot
+validation$entropy_silhouette_table
+validation$assignmentProbs
+```
+
+Available selection criteria are:
+
+- `"MinfDB"`: minimum functional Davies--Bouldin index;
+- `"MaxSilhouette"`: maximum mean silhouette;
+- `"MaxFreq"`: most frequent initial partition.
+
+Always combine numerical criteria with domain knowledge, stability checks, and
+inspection of the fitted curves.
+
+## Parallel CPU execution
+
+The `cores` argument is sufficient for ordinary local execution:
+
+```r
+fits <- estimateCluster(
+  connector_data,
+  G = 2:6,
+  p = p_vector,
+  runs = 50,
+  cores = 8
+)
+```
+
+When `cores > 1`, MultiConnector creates a temporary `future::multisession`
+plan unless the user has already selected another future backend. Every worker
+is temporarily limited to one BLAS/OpenMP thread, preventing nested numerical
+libraries from creating more threads than requested. The previous future and
+threading configuration is restored when the operation finishes.
+
+Independent datasets are usually best parallelised at the dataset level. Avoid
+nested parallelism: when an outer `future_lapply()` distributes datasets, use
+`cores = 1` inside each MultiConnector call.
+
+## Optional GPU execution
+
+GPU assessment uses a separate function:
+
+```r
+gpu_fits <- estimateClusterGPU(
+  connector_data,
+  G = 2:6,
+  p = p_vector,
+  runs = 50,
+  cores = 4,
+  seed = 68511,
+  dtype = "float64"
+)
+```
+
+The current GPU path keeps model fitting on the CPU and accelerates the dense
+pairwise-distance and silhouette assessment. A single R process owns the GPU;
+`cores` controls only independent CPU work. GPU acceleration is therefore most
+useful when the number of subjects is large enough for the pairwise distance
+matrix to dominate runtime. For small datasets, the CPU path is usually faster.
+
+Start with `dtype = "float64"` and compare the results with the CPU reference
+before considering `float32`.
+
+## Classify new curves
+
+```r
+classified <- ClassificationCurves(
+  data = new_connector_data,
+  CONNECTORDataClustered = selected,
+  cores = 4,
+  seed = 68511
+)
+
+classified@ClassMatrix_entropy
+plot(classified)
+```
+
+The new data must contain the same measures used by the fitted model.
+
+## Interpretation and reporting
+
+```r
+DiscriminantPlot(selected)
+splinePlot(selected)
+MaximumDiscriminationFunction(selected)
+SubjectInfo(selected, subjIDs = "S1")
+clusterDistribution(selected, feature = "group")
+
+generateReport(
+  data = connector_data,
+  clustered_data = selected,
+  G_analysis = fits,
+  output_file = "multiconnector-report.html"
+)
+```
+
+## Main functions
 
 | Function | Purpose |
-|----------|---------|
-| `ConnectorData()` | Import and prepare data for analysis |
-| `estimatepDimension()` | Determine optimal spline dimensions |
-| `estimateCluster()` | Perform clustering analysis |
-| `selectCluster()` | Choose optimal clustering configuration |
-| `validateCluster()` | Assess clustering quality |
-| `plot()` | Intelligent plotting dispatch |
-| `DiscriminantPlot()` | Discriminant analysis visualization |
-| `splinePlot()` | Spline-based curve visualization |
-| `SubjectInfo()` | Detailed subject analysis with cluster highlighting |
-| `clusterDistribution()` | Cross-tabulation of single or multiple features vs clusters |
-| `generateReport()` | Comprehensive analysis report generation |
-| `setClusterNames()` | Assign custom names to clusters |
-| `getClusterNames()` | Retrieve current cluster names |
-| `filterData()` | Filter subjects by minimum points per measure |
+|---|---|
+| `ConnectorData()` | Validate and prepare longitudinal data |
+| `estimatepDimension()` | Cross-validate spline-basis dimensions |
+| `estimateCluster()` | Fit candidate models on the CPU |
+| `estimateClusterGPU()` | Fit models with GPU-accelerated assessment |
+| `selectCluster()` | Select a fitted solution |
+| `validateCluster()` | Compute subject-level validation diagnostics |
+| `ClassificationCurves()` | Assign new curves to fitted clusters |
+| `DiscriminantPlot()` | Visualise cluster separation |
+| `MaximumDiscriminationFunction()` | Identify discriminating time regions |
+| `generateReport()` | Produce an HTML analysis report |
 
-## S4 Classes and Methods
-
-MultiConnector is built around two main S4 classes that provide a structured object-oriented approach to functional clustering:
-
-### CONNECTORData Class
-
-The `CONNECTORData` class represents preprocessed time series data ready for clustering analysis.
-
-**Slots:**
-
-- `@curves`: Tibble containing time series data (subjID, measureID, time, value)
-- `@dimensions`: Tibble with observation counts per sample
-- `@annotations`: Tibble with subject annotations and features
-- `@TimeGrids`: List of time grids for each measurement type
-
-**Key Methods:**
-
-- `ConnectorData()`: Constructor method to create objects from files or tibbles
-- `plot()`: Visualize time series data, dispatches to `PlotTimeSeries()`
-- `show()`: Display basic object summary
-- `getAnnotations()`: Extract available feature names
-- `filterData()`: Remove subjects with insufficient data points
+## Documentation
 
 ```r
-# Create CONNECTORData object
-data <- ConnectorData("timeseries.xlsx", "annotations.csv")
-
-# Access slots
-head(data@curves)        # Time series data
-data@annotations         # Feature annotations
-names(data@TimeGrids)    # Available measurements
-
-# Use methods
-plot(data, feature = "treatment")
-show(data)
-getAnnotations(data)     # Lists available features
-data_filtered <- filterData(data, minPoints = 3) # Remove subjects with < 3 points
-```
-
-### CONNECTORDataClustered Class
-
-The `CONNECTORDataClustered` class represents the results of clustering analysis with cluster assignments and parameters.
-
-**Slots:**
-
-- `@TTandfDBandSil`: Tibble with quality metrics (TT, fDB, Silhouette, G)
-- `@CfitandParameters`: List containing clustering fit and estimated parameters
-- `@h`: Latent factor dimension used in clustering
-- `@freq`: Frequency of the clustering configuration
-- `@cluster.names`: Character vector of cluster labels (e.g., "A", "B", "C")
-- `@KData`: List containing original data and preprocessing results
-
-**Key Methods:**
-
-- `plot()`: Visualize clustering results, dispatches to `ClusterPlot()`
-- `DiscriminantPlot()`: Create discriminant analysis plots for cluster interpretation
-- `validateCluster()`: Compute and plot clustering quality metrics (returns plot, entropy_silhouette_table, assignmentProbs)
-- `splinePlot()`: Visualize cluster-specific spline representations
-- `MaximumDiscriminationFunction()`: Show optimal discrimination weights, ordered by impact area, and return the numerical area values.
-- `getAnnotations()`: Extract features with cluster assignments
-- `getClusters()`: Extract subjID with cluster assignments
-- `setClusterNames()`: Assign custom names to clusters (used in plots and tables)
-- `getClusterNames()`: Retrieve current cluster names
-- `SubjectInfo()`: Get detailed information about specific subjects
-- `clusterDistribution()`: Analyze feature distribution across clusters
-
-```r
-# Create clustered object (from estimateCluster results)
-clustered_data <- selectCluster(cluster_results, G = 3, best = "MinfDB")
-
-# Access slots
-clustered_data@cluster.names           # Cluster labels
-clustered_data@TTandfDBandSil         # Quality metrics
-clustered_data@CfitandParameters$pred$class.pred  # Cluster assignments
-
-# Set custom cluster names (will be used in all plots and outputs)
-clustered_data <- setClusterNames(clustered_data, c("Low", "Medium", "High"))
-getClusterNames(clustered_data)        # Returns: "Low", "Medium", "High"
-
-# Use specialized methods
-plot(clustered_data, feature = "treatment")    # Cluster visualization
-DiscriminantPlot(clustered_data)               # Discriminant analysis
-validateCluster(clustered_data)                # Quality assessment
-splinePlot(clustered_data)                     # Spline-based plots
-getAnnotations(clustered_data)                 # Features + clusters
-
-# NEW: Advanced analysis methods
-SubjectInfo(clustered_data, "subject_123")     # Single subject analysis
-SubjectInfo(clustered_data, c("s1", "s2"))     # Multiple subjects
-clusterDistribution(clustered_data, "treatment") # Feature distribution table
-report <- generateReport(clustered_data = clustered_data) # Comprehensive report
-```
-
-### Method Dispatch System
-
-The package uses S4 method dispatch to provide intelligent function behavior based on object class:
-
-| Method | CONNECTORData | CONNECTORDataClustered |
-|--------|---------------|------------------------|
-| `plot()` | Time series plots via `PlotTimeSeries()` | Cluster plots via `ClusterPlot()` |
-| `getAnnotations()` | Lists available feature names | Shows features with cluster assignments |
-| `summary()` | Data summary statistics | *(inherited from base)* |
-
-This design ensures that the same function name (`plot()`, `getAnnotations()`) automatically does the right thing based on whether you're working with raw data or clustering results.
-
-
-## Quick Start
-
-### Basic Workflow
-
-```r
-library(MultiConnector)
-library(dplyr)
-
-# 1. Load your data
-data <- ConnectorData("timeseries.xlsx", "annotations.csv")
-
-# 2. Explore the data
-plot(data)
-plot(data, feature = "treatment_group")
-
-# 3. Estimate optimal spline dimensions
-dimension_results <- estimatepDimension(data, p = 2:8, cores = 2)
-
-# 4. Perform clustering analysis
-cluster_results <- estimateCluster(
-  data, 
-  G = 2:5,           # Test 2-5 clusters
-  p = 4,             # Spline dimension from step 3
-  runs = 50,         # Multiple runs for stability
-  cores = 4          # Parallel processing
-)
-
-# 5. Select optimal configuration
-plot(cluster_results) # chose G based on the plot)
-final_clusters <- selectCluster(cluster_results, G = 3, best = "MinfDB")
-
-# 6. Visualize results
-plot(final_clusters)
-plot(final_clusters, feature = "treatment_group")
-
-# 7. Validate clustering quality
-validation <- validateCluster(final_clusters)
-print(validation$plot)
-print(validation$entropy_silhouette_table)  # Per-curve quality metrics
-print(validation$assignmentProbs)           # Cluster membership probabilities
-```
-
-### Example with Built-in Data
-
-```r
-# Load example ovarian cancer data
-system.file("Data/OvarianCancer/Ovarian_TimeSeries.xlsx", package="MultiConnector") -> time_series_path
-system.file("Data/OvarianCancer/Ovarian_Annotations.txt", package="MultiConnector") -> annotations_path
-
-# Create data object
-ovarian_data <- ConnectorData(time_series_path, annotations_path)
-
-# Quick visualization
-plot(ovarian_data, feature = "Progeny")
-
-# Full analysis pipeline
-results <- estimateCluster(ovarian_data, G = 2:4, p = 3, runs = 20)
-best_model <- selectCluster(results, G = 3, best = "MinfDB")
-validation <- validateCluster(best_model)
-```
-
-### Subject-Level Analysis with SubjectInfo()
-
-The `SubjectInfo()` function provides detailed analysis of specific subjects within their clustering context:
-
-```r
-# Single subject analysis
-subject_analysis <- SubjectInfo(clustered_data, subjIDs = "patient_001")
-
-# Multiple subjects comparison
-multi_analysis <- SubjectInfo(clustered_data, 
-                             subjIDs = c("patient_001", "patient_045", "patient_123"))
-
-# With feature-based coloring
-feature_analysis <- SubjectInfo(clustered_data, 
-                               subjIDs = "patient_001",
-                               feature = "treatment",
-                               feature_type = "discrete")
-
-# Access results
-subject_analysis$cluster_assignments    # "Subject patient_001 belongs to Cluster 2"
-subject_analysis$highlighted_plot       # Plot with subject highlighted
-subject_analysis$quality_metrics        # Silhouette/entropy table
-subject_analysis$subjects_data          # Subject's time series data
-```
-
-### Cluster Composition Analysis with clusterDistribution()
-
-Analyze how different features are distributed across clusters:
-
-```r
-# Single feature distribution
-dist_table <- clusterDistribution(clustered_data, "treatment")
-
-# Multiple features distribution (multi-dimensional analysis)
-multi_dist <- clusterDistribution(clustered_data, c("treatment", "age_group"))
-
-# With totals
-detailed_table <- clusterDistribution(clustered_data, "age_group",
-                                     include_totals = TRUE)
-
-# View results
-print(dist_table)
-#   treatment  cluster1  cluster2  cluster3  Total
-#   Control    25        15        10        50
-#   Treatment  20        30        25        75
-#   TOTAL      45        45        35        125
-
-# Multi-feature example output
-print(multi_dist)
-#   treatment  age_group  cluster1  cluster2  cluster3  Total
-#   Control    Young      10        5         3         18
-#   Control    Old        15        10        7         32
-#   Treatment  Young      8         15        10        33
-#   Treatment  Old        12        15        15        42
-#   TOTAL      TOTAL      45        45        35        125
-
-# Check table metadata
-attr(dist_table, "total_subjects")    # Total number of subjects
-attr(dist_table, "missing_values")    # Count of missing values per feature
-attr(dist_table, "n_complete_cases")  # Subjects with complete data
-```
-
-### Comprehensive Reporting with generateReport()
-
-Generate complete analysis reports including all plots, tables, and interactive elements. 
-```r
-generateReport(
-  clustered_data = clustered_data,
-  output_file = "analysis_report.html",
-  report_title = "My Clinical Analysis",
-  features = "treatment_group"
-)
-```
-
-## Advanced Features
-
-### Custom Analysis Parameters
-
-```r
-# Advanced clustering with custom parameters
-advanced_results <- estimateCluster(
-  data = my_data,
-  G = 2:6,                    # Cluster range
-  p = c("measure1" = 4,       # Different spline dimensions per measure
-        "measure2" = 3),
-  h = 2,                      # Latent factor dimension
-  runs = 100,                 # More runs for stability
-  cores = 8,                  # Parallel processing
-  seed = 2024                 # Reproducibility
-)
-```
-
-### Classification of New Samples
-
-```r
-# Classify new data using existing model
-new_classifications <- ClassificationCurves(
-  newdata = new_connector_data,
-  CONNECTORDataClustered = final_clusters,
-  cores = 4
-)
-```
-
-### Comprehensive Visualization Suite
-
-```r
-# Multiple visualization options
-plot(clustered_data)                           # Basic cluster plot
-DiscriminantPlot(clustered_data, feature = "treatment")  # Discriminant analysis
-splinePlot(clustered_data)                     # Spline visualization
-MaximumDiscriminationFunction(clustered_data)  # Discrimination weights
-```
-
-## Documentation and Examples
-
-### Comprehensive Demos
-- `demo/DemoOvarianCancer.R`: Complete one-dimensional clustering analysis
-- `demo/DemoMCL.R`: Two-dimensional clustering example
-- `demo/DemoEmoCovid.R`: COVID-19 emotional data analysis
-
-### Vignettes
-Access detailed tutorials with:
-```r
-browseVignettes("MultiConnector")
-```
-
-### Help Documentation
-```r
-# Function-specific help
-?ConnectorData
-?estimateCluster
-?selectCluster
-
-# Package overview
 help(package = "MultiConnector")
+vignette("MultiConnector", package = "MultiConnector")
 ```
 
-## Citing MultiConnector
+Additional CPU, GPU, and SLURM guides are available in the GitHub repository.
+The reproducible comparison scripts are kept under `project/` and are excluded
+from the installed R package.
 
-If you use MultiConnector in your research, please cite:
+## Reproducibility
 
+Set `seed` in dimension selection, clustering, and classification calls. Save
+the fitted object together with `sessionInfo()` and the package version:
+
+```r
+saveRDS(
+  list(
+    fit = fits,
+    package_version = as.character(packageVersion("MultiConnector")),
+    session = sessionInfo()
+  ),
+  "analysis-result.rds"
+)
 ```
-Soon.....
+
+## Citation
+
+Use:
+
+```r
+citation("MultiConnector")
 ```
 
-## Authors and Contributors
+The statistical model is described in:
 
-- **Pernice Simone** - Developer  
-- **Sirovich Roberta** - Developer
-- **Frattarola Marco** - Developer
+> James, G. M. and Sugar, C. A. (2003). Clustering for sparsely sampled
+> functional data. *Journal of the American Statistical Association*, 98(462),
+> 397–408. <https://doi.org/10.1198/016214503000189>
+
+## Authors
+
+- Francesca Cordero — author
+- Simone Pernice — author and maintainer
+- Roberta Sirovich — author
+- Marco Frattarola — contributor
 
 ## License
 
-This project is licensed under the GPL-3 License - see the [LICENSE](LICENSE) file for details.
-
-## Interactive Demo Tutorials
-
-Explore comprehensive HTML tutorials with interactive examples and detailed explanations:
-
-### Available Vignettes
-
-**[Complete Guide to One-Dimensional Functional Clustering](vignettes/OneD_Clustering_Guide.html)**
-- **Title**: MultiConnector: Complete Guide to One-Dimensional Functional Clustering
-- **Subtitle**: Step-by-Step Analysis of Longitudinal Data
-- **Dataset**: Ovarian cancer cell growth data analysis
-
-**[Complete Guide to Two-Dimensional Functional Clustering](vignettes/TwoD_Clustering_Guide.html)**
-- **Title**: MultiConnector: Complete Guide to Two-Dimensional Functional Clustering
-- **Subtitle**: Step-by-Step Analysis of Longitudinal Data
-- **Dataset**: MCL MRD data 
-
-### How to Access Demo Tutorials
-
-**Method 1: Direct File Access (Recommended)**
-Navigate to the `vignettes/` folder in the GitHub repository and open the HTML files in your browser:
-```r
-# Clone or download the repository, then open in browser:
-# MultiConnector/vignettes/OneD_Clustering_Guide.html
-```
-or
-
-```r
-# Open in browser:
-browseVignettes("MultiConnector")
-```
-
-**Method 2: R Script Demos**
-Run the comprehensive demo scripts available in the `demo/` folder:
-```r
-# After installing the package, run example demos
-demo("DemoOvarianCancer", package = "MultiConnector")  # Complete 1D analysis
-```
-
-**Method 3: GitHub Pages (Future)**
-Interactive tutorials will be available online once the package is fully published.
-
-## Related Packages
-
-- **cluster**: Classical clustering methods
-- **mixtools**: Mixture model clustering
-- **fda**: Functional data analysis
-- **funclust**: Alternative functional clustering approaches
+MultiConnector is distributed under the GNU General Public License version 3
+or later.

@@ -81,15 +81,17 @@ In this guide, we analyze ovarian cancer cell line growth curves to:
 ```{r libraries, message=FALSE, warning=FALSE}
 # Load required libraries
 library(dplyr) # Data manipulation
-library(parallel) # Parallel computing
+library(future) # Backend-independent parallel computing
 library(MultiConnector) # Main clustering package
 library(ggplot2) # Enhanced plotting
 library(knitr) # Table formatting
 library(kableExtra) # Enhanced table styling
 
-# Set up parallel processing
-n_cores <- detectCores()
-workers <- max(1, n_cores - 1) # Leave one core free
+# Keep vignette builds sequential. For interactive use, choose a backend with
+# future::plan(future::multisession, workers = 4) or a scheduler backend.
+n_cores <- parallelly::availableCores()
+if (!length(n_cores) || is.na(n_cores)) n_cores <- 1L
+workers <- 1L
 
 cat("System Information:\n")
 cat("- Available CPU cores:", n_cores, "\n")

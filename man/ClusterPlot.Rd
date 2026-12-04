@@ -10,7 +10,7 @@ ClusterPlot(CONNECTORDataClustered, feature = NULL, feature_type = "auto")
 \S4method{ClusterPlot}{CONNECTORDataClustered}(CONNECTORDataClustered, feature = NULL, feature_type = "auto")
 }
 \arguments{
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 
 \item{feature}{Optional single character string naming an annotation column
 used to colour subject trajectories.}

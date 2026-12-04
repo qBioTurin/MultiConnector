@@ -13,8 +13,8 @@ getAnnotations(object)
 \S4method{getAnnotations}{CONNECTORData}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORData} or
-\linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORData-class]{CONNECTORData} or
+\link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A character vector of annotation column names. For clustered objects,

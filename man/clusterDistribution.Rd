@@ -12,10 +12,15 @@ clusterDistribution(
   include_totals = TRUE
 )
 
-\S4method{clusterDistribution}{CONNECTORDataClustered}(object, feature, include_totals = TRUE)
+\S4method{clusterDistribution}{CONNECTORDataClustered}(
+  object,
+  feature,
+  include_percentages = FALSE,
+  include_totals = TRUE
+)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 
 \item{feature}{Character vector naming annotation columns to tabulate.}
 

@@ -47,6 +47,37 @@ setValidity("CONNECTORData", function(object) {
   if (length(object@TimeGrids) == 0) {
     errors <- c(errors, "TimeGrids slot cannot be empty")
   }
+
+  required_curves <- c("subjID", "measureID", "time", "curvesID", "value")
+  missing_curves <- setdiff(required_curves, names(object@curves))
+  if (length(missing_curves) > 0L) {
+    errors <- c(errors, paste(
+      "curves is missing required columns:",
+      paste(missing_curves, collapse = ", ")
+    ))
+  } else {
+    if (!is.numeric(object@curves$time) || !is.numeric(object@curves$value)) {
+      errors <- c(errors, "curves columns 'time' and 'value' must be numeric")
+    } else if (any(!is.finite(object@curves$time)) ||
+               any(!is.finite(object@curves$value))) {
+      errors <- c(errors, "curves columns 'time' and 'value' must be finite")
+    }
+    duplicate_observations <- duplicated(object@curves[c("curvesID", "time")])
+    if (any(duplicate_observations)) {
+      errors <- c(errors, "each curvesID/time pair must be unique")
+    }
+  }
+
+  if (!"subjID" %in% names(object@annotations)) {
+    errors <- c(errors, "annotations must contain a subjID column")
+  } else if (anyDuplicated(object@annotations$subjID)) {
+    errors <- c(errors, "annotations subjID values must be unique")
+  }
+
+  if (length(object@TimeGrids) > 0L && nrow(object@curves) > 0L &&
+      !setequal(names(object@TimeGrids), as.character(unique(object@curves$measureID)))) {
+    errors <- c(errors, "TimeGrids names must match curves measureID values")
+  }
   
   if (length(errors) == 0) TRUE else errors
 })

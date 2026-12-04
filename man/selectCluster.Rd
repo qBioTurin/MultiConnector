@@ -22,7 +22,7 @@ selectCluster(results, G, best)
 }}
 }
 \value{
-A \linkS4class{CONNECTORDataClustered} object containing the selected fit,
+A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object containing the selected fit,
 cluster assignments, quality metrics, labels, and preprocessed data.
 }
 \description{

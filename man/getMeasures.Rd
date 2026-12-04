@@ -13,8 +13,8 @@ getMeasures(object)
 \S4method{getMeasures}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORData} or
-\linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORData-class]{CONNECTORData} or
+\link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A character vector containing the measure names in time-grid order.

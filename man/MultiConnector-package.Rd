@@ -13,7 +13,7 @@ clustering solution, and interpreting or validating the resulting groups.
 \details{
 The main workflow is:
 \enumerate{
-\item Create a \linkS4class{CONNECTORData} object with \code{\link[=ConnectorData]{ConnectorData()}}.
+\item Create a \link[=CONNECTORData-class]{CONNECTORData} object with \code{\link[=ConnectorData]{ConnectorData()}}.
 \item Inspect candidate spline dimensions with \code{\link[=estimatepDimension]{estimatepDimension()}}.
 \item Fit candidate partitions with \code{\link[=estimateCluster]{estimateCluster()}}.
 \item Select one model with \code{\link[=selectCluster]{selectCluster()}}.
@@ -23,14 +23,39 @@ The main workflow is:
 
 New longitudinal curves can be assigned to an existing model with
 \code{\link[=ClassificationCurves]{ClassificationCurves()}}.
+
+CPU parallelism is controlled with the \code{cores} argument. When \code{cores > 1},
+independent tasks are executed through the future framework and each worker
+is limited to one BLAS/OpenMP thread to prevent oversubscription. GPU
+assessment is available separately through \code{\link[=estimateClusterGPU]{estimateClusterGPU()}}.
 }
 \references{
 James, G. M. and Sugar, C. A. (2003). Clustering for sparsely sampled
 functional data. \emph{Journal of the American Statistical Association}, 98(462),
 397--408. \doi{10.1198/016214503000189}
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/qBioTurin/MultiConnector}
+  \item Report bugs at \url{https://github.com/qBioTurin/MultiConnector/issues}
+}
+
+}
 \author{
-\strong{Maintainer}: First Last \email{first.last@example.com}
+\strong{Maintainer}: Simone Pernice \email{simone.pernice@unito.it}
+
+Authors:
+\itemize{
+  \item Simone Pernice \email{simone.pernice@unito.it}
+  \item Francesca Cordero
+  \item Roberta Sirovich
+}
+
+Other contributors:
+\itemize{
+  \item Marco Frattarola [contributor]
+}
 
 }
 \keyword{internal}

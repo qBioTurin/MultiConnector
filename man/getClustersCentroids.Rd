@@ -10,7 +10,7 @@ getClustersCentroids(object)
 \S4method{getClustersCentroids}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A data frame with columns \code{time}, \code{measureID}, \code{cluster}, and \code{value}.

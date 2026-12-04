@@ -19,8 +19,8 @@ plot(x, ...)
 \S4method{plot}{CONNECTORDataClassified}(x, subjID = NULL, ...)
 }
 \arguments{
-\item{x}{A \linkS4class{CONNECTORData}, \linkS4class{CONNECTORDataClustered},
-\linkS4class{CONNECTORDataClassified}, or the list returned by
+\item{x}{A \link[=CONNECTORData-class]{CONNECTORData}, \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered},
+\link[=CONNECTORDataClassified-class]{CONNECTORDataClassified}, or the list returned by
 \code{\link[=estimateCluster]{estimateCluster()}}.}
 
 \item{...}{Additional arguments for the selected method. Raw-data plots accept
@@ -28,7 +28,7 @@ plot(x, ...)
 classified-data plots accept \code{subjID}.}
 
 \item{subjID}{Optional character vector of subjects to highlight when \code{x} is a
-\linkS4class{CONNECTORDataClassified} object. \code{NULL} plots every classified
+\link[=CONNECTORDataClassified-class]{CONNECTORDataClassified} object. \code{NULL} plots every classified
 subject.}
 }
 \value{

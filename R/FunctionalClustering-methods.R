@@ -22,6 +22,10 @@
                            natural = TRUE,
                            q,
                            pert = 0.01) {
+  if (is.null(names(q)) || anyNA(q) || any(!is.finite(q)) ||
+      any(q < 2) || any(q != as.integer(q))) {
+    stop("'q' must be a named vector of integer basis dimensions >= 2.", call. = FALSE)
+  }
   CData$jamesID <- as.integer(factor(CData$subjID, levels = unique(CData$subjID)))
 
   CData <- CData %>%
@@ -65,19 +69,32 @@
   }
   names(grid) <- M
 
+  if (!identical(sort(names(q)), sort(M))) {
+    stop("The names of 'q' must exactly match the measures in the data.", call. = FALSE)
+  }
+  q <- q[M]
+  too_large <- q > lengths(grid)
+  if (any(too_large)) {
+    stop(
+      "Basis dimensions exceed the number of distinct time points for: ",
+      paste(names(q)[too_large], collapse = ", "),
+      call. = FALSE
+    )
+  }
+
   # Faccio una lista contente le FullS per ogni misura
   FullS <- list()
   # Metto la condizione if, per dare la possibilità di cambiare il tipo di base usata (ns o bs)
   if (natural == TRUE) {
     for (j in M ) {
       b <- cbind(1, ns(grid[[j]], df = q[j] - 1)) # unlist serve poiché se no non mi legge il vettore (ho controllato che mantenga l'ordine e non cambi gli elemnti)
-      b <- svd(b)$u
+      b <- svd(b, nu = q[j], nv = 0)$u[, seq_len(q[j]), drop = FALSE]
       FullS <- list.append(FullS, b)
     }
   } else {
     for (j in M ) {
       b <- cbind(1, bs(grid[[j]], df = q[j] - 1))
-      b <- svd(b)$u
+      b <- svd(b, nu = q[j], nv = 0)$u[, seq_len(q[j]), drop = FALSE]
       FullS <- list.append(FullS, b)
     }
   }
@@ -86,22 +103,15 @@
   # Creo i timeindex, poiché nel dataset iniziale io ho solo i tempi ma non come essi siano posizionati nella griglia
   CData$timeindex <- NA
 
-  for (i in 1:N) {
-    t <- NULL
-    for (j in M) {
-      CData$timeindex[CData$measureID == j &
-        CData$jamesID == i] <- match(
-        CData$time[CData$measureID == j & CData$jamesID == i],
-        grid[[j]]
-      )
-    }
+  for (j in M) {
+    rows <- CData$measureID == j
+    CData$timeindex[rows] <- match(CData$time[rows], grid[[j]])
   }
 
   # I timeindex così definiti sono un vettore, dove prima ci sono gli indici del primo soggetto, poi del secondo, ect...
   # Ora costruisco le S, matrici diagonali a blocchi, come definite in James and Sugar
-  S <- NULL
-
-  for (i in 1:N) {
+  subject_designs <- vector("list", N)
+  for (i in seq_len(N)) {
     Si <- NULL
     for (j in M) {
       A <- FullS[[j]][CData$timeindex[(CData$jamesID == i &
@@ -119,8 +129,9 @@
       Si <- as.matrix(Si)
     }
 
-    S <- rbind(S, Si) # In questo modo attacco le matrice dei vari soggetti una sotto l'altra (tanto il numero di colonne è uguale per ogni soggetto, ovvero sum(q))
+    subject_designs[[i]] <- Si
   }
+  S <- do.call(rbind, subject_designs)
   
   # Calcolo i coefficienti iniziali delle spline, usando il metodo dell'errore quadratico (penso qua si usi effetivamente la svd?)
   points <- matrix(0, N, sum(q))
@@ -132,8 +143,11 @@
       Si <- S[CData$jamesID == i, ]
     }
     yi <- CData$value[CData$jamesID == i]
-    points[i, ] <- solve(crossprod(Si) + pert * diag(sum(q))) %*% t(Si) %*%
-      yi
+    points[i, ] <- .mc_chol_solve(
+      crossprod(Si) + pert * diag(sum(q)),
+      crossprod(Si, yi),
+      context = "initial spline coefficient system"
+    )
   }
   return(list(
     CData = CData,
@@ -249,7 +263,15 @@
                         tol = 0.001,
                         maxit = 20,
                         hard = FALSE,
-                        pert2 = 0) {
+                        pert2 = 0,
+                        cov_rank = NULL,
+                        variance_floor = 1e-8) {
+  h <- .mc_positive_integer(h, "h")
+  maxit <- .mc_positive_integer(maxit, "maxit")
+  if (is.null(cov_rank)) {
+    cov_rank <- min(5L, sum(q), CLUSTData$N)
+  }
+  cov_rank <- min(.mc_positive_integer(cov_rank, "cov_rank"), sum(q), CLUSTData$N)
   piigivej <- matrix(0, CLUSTData$N, K)
   piigivej[col(piigivej) == class] <- 1
 
@@ -268,8 +290,8 @@
   # Calcolo i valori che mi servono
   lambda.zero <- apply(classmean, 2, mean)
 
-  Lambda <- as.matrix(svd(scale(classmean, scale = F))$v[, 1:h])
-  alpha <- scale(classmean, scale = F) %*% Lambda
+  Lambda <- as.matrix(svd(scale(classmean, scale = FALSE))$v[, 1:h])
+  alpha <- scale(classmean, scale = FALSE) %*% Lambda
 
   gamma <- t(t(CLUSTData$points) - lambda.zero - (Lambda %*% t(alpha[class, ])))
   gprod <- NULL
@@ -307,6 +329,8 @@
   sigma.old <- rep(0, length(CLUSTData$TimeGrids))
   sigma.new <- rep(1, length(CLUSTData$TimeGrids))
   ind <- 1
+  loglik_trace <- numeric()
+  converged <- FALSE
 
   # Iterazioni massime del ciclo EM
   # Main loop. Iterates between M and E steps and stops when
@@ -321,9 +345,10 @@
       vars = vars,
       hard = hard,
       p_measures = q,
-      p = 5,
+      p = cov_rank,
       pert1 = pert1,
-      tol = tol
+      tol = tol,
+      variance_floor = variance_floor
     )
 
     vars <- fclustEstep(
@@ -337,23 +362,40 @@
     #sigma.new <- mean(parameters$sigma)  # Use mean of measure-specific sigmas for convergence check
     #sigma.new <- max(abs((parameters$sigma - vect.sigma.old) / vect.sigma.old))
     sigma.new <- parameters$sigma  # Store measure-specific sigmas for convergence check
+    loglik_trace <- c(loglik_trace, vars$logLik)
+    if (length(loglik_trace) > 1L &&
+        loglik_trace[length(loglik_trace)] < loglik_trace[length(loglik_trace) - 1L] -
+          1e-7 * max(1, abs(loglik_trace[length(loglik_trace) - 1L]))) {
+      warning("Observed log-likelihood decreased during EM.", call. = FALSE)
+    }
     ind <- ind + 1
   }
+  converged <- ind <= maxit
   # starter <- initial$starter #Richiamo i valori inziali, poiché mi servono i timeindex
   ########### starter$S<-S
 
-  cfit <- fclustconst(parameters, vars, S, measureID = CLUSTData$CData$measureID)
+  cfit <- fclustconst(
+    parameters, vars, S,
+    measureID = CLUSTData$CData$measureID,
+    curve_id = CLUSTData$CData$jamesID
+  )
   pred <- fclust_pred(
     fit = cfit,
     data = CLUSTData,
-    reweight = FALSE,
+    reweight = TRUE,
     pert2 = pert2
   )
 
   return(
     list(
       cfit = cfit,
-      pred = pred
+      pred = pred,
+      diagnostics = list(
+        converged = converged,
+        iterations = ind - 1L,
+        logLik = loglik_trace,
+        covariance_rank = cov_rank
+      )
     )
   )
   # In uscita, ho le matrice S e FullS (la S è necessaria per tutto il resto del codice)
@@ -392,8 +434,10 @@
   q <- dim(vars$gamma)[3]#Così equivale alla sum q
   Gamma <- par$Gamma
   Lambda.alpha <- par$lambda.zero + par$Lambda %*% t(par$alpha)
-  vars$gprod <- vars$gcov <- NULL
-  for (j in 1:N) {
+  vars$gprod <- matrix(0, q, N * q)
+  vars$gcov <- matrix(0, q, N * q)
+  vars$logLik <- 0
+  for (j in seq_len(N)) {
     # Calculate expected value of gamma.
     if (length(which(curve_ok$jamesID == j)) == 1){
       Sj <- matrix( S[curve_ok$jamesID == j, ],nrow=1)
@@ -405,41 +449,37 @@
     nj <- sum(curve_ok$jamesID == j) #determina quanti dati del soggetto j
     # Build measure-specific inverse variance for subject j
     meas_j <- curve_ok$measureID[curve_ok$jamesID == j]
-    sigma_vec <- par$sigma[as.character(meas_j)]
-    invvar <- diag(1 / sigma_vec)
-    # 
-    # Vj <- diag(sigma_vec, nrow = nj) + Sj %*% Gamma %*% t(Sj)
-    # 
-    # Cgamma <- Gamma -
-    #   Gamma %*% t(Sj) %*% solve(Vj, Sj %*% Gamma)
-    # 
-    # 
-    Cgamma <- Gamma - Gamma %*% t(Sj) %*% invvar %*% solve(diag(nj) + Sj %*%
-                                                  Gamma %*% t(Sj) %*% invvar)  %*% Sj %*% Gamma
+    sigma_vec <- pmax(unname(par$sigma[as.character(meas_j)]), 1e-8)
+    Vj <- diag(sigma_vec, nrow = nj) + Sj %*% Gamma %*% t(Sj)
+    Rj <- .mc_chol(Vj, context = paste0("subject covariance for subject ", j))
+    solve_Vj <- function(B) backsolve(Rj, forwardsolve(t(Rj), B))
+    Cgamma <- Gamma - Gamma %*% t(Sj) %*% solve_Vj(Sj %*% Gamma)
+    Cgamma <- (Cgamma + t(Cgamma)) / 2
     
     centx <- curve_ok$value[curve_ok$jamesID == j] - Sj %*% Lambda.alpha
-    vars$gamma[j, , ] <- t(Cgamma %*% t(Sj) %*% invvar %*% centx)
+    vars$gamma[j, , ] <- t(Gamma %*% t(Sj) %*% solve_Vj(centx))
     # Calculate pi i given j.
-    covx <- Sj %*% par$Gamma %*% t(Sj) + solve(invvar)
-    d <- exp(-diag(t(centx) %*% solve(covx) %*% centx) / 2) * par$pi
-    #vars$piigivej[j,  ] <- d/sum(d)
-    #Qui ci sono delle aggiunte di simone, servono nel caso in cui sum(d) == 0,
-    #così da non avere errori ponendo quel caso uguale a zero per definizione
-    if (sum(d) != 0)
-      vars$piigivej[j, ] <- d / sum(d)
-    else
-      vars$piigivej[j, ] <- 0
+    solved_centx <- solve_Vj(centx)
+    quadratic <- colSums(centx * solved_centx)
+    log_weights <- log(pmax(par$pi, .Machine$double.xmin)) -
+      0.5 * quadratic
+    vars$piigivej[j, ] <- .mc_softmax_log(log_weights)
+    vars$logLik <- vars$logLik + .mc_log_sum_exp(
+      log_weights - sum(log(diag(Rj))) - nj / 2 * log(2 * pi)
+    )
     
     if (hard) {
-      m <- order(-d)[1]
+      m <- which.max(log_weights)
       vars$piigivej[j, ] <- 0
       vars$piigivej[j, m] <- 1
     }
     
     # Calculate expected value of gamma %*% t(gamma).
-    vars$gprod <- cbind(vars$gprod,
-                        t(matrix(vars$gamma[j, , ], K, q)) %*% (matrix(vars$gamma[j, , ], K, q) * vars$piigivej[j, ]) + Cgamma)
-    vars$gcov <- cbind(vars$gcov, Cgamma)
+    block <- (j - 1L) * q + seq_len(q)
+    gamma_j <- matrix(vars$gamma[j, , ], K, q)
+    vars$gprod[, block] <- t(gamma_j) %*%
+      (gamma_j * vars$piigivej[j, ]) + Cgamma
+    vars$gcov[, block] <- Cgamma
   }
   return(vars)
 }
@@ -520,9 +560,10 @@
          (loopnumber < 10)) {
     sigma.old <- sigma
     # Calculate lambda.zero.
-    gamma.pi <- diag(S %*% t(apply(
+    gamma_weighted <- apply(
       gamma * as.vector(piigivej), c(1, 3), sum
-    )[curve, ]))
+    )[curve, , drop = FALSE]
+    gamma.pi <- rowSums(S * gamma_weighted)
     alpha.pi <- t(matrix(apply(alpha, 2, function(x, piigivej, K) {
       rep(1, K) %*% (piigivej * x)
     }, t(piigivej), K), N, h)[curve, ])
@@ -653,7 +694,8 @@
                           hard,
                           p,
                           pert1,
-                          tol) {
+                          tol,
+                          variance_floor = 1e-8) {
   #Prova del M step
   #Richiamo i paramentri che mi servono
   
@@ -679,12 +721,20 @@
   else
     parameters$pi <- apply(vars$piigivej, 2, mean)
   # Compute rank p estimate of Gamma
-  ind <- matrix(rep(c(rep(c(
-    1, rep(0, q - 1)
-  ), N), 0), q)[1:(N * q ^ 2)], N * q, q)
-  gsvd <- svd(vars$gprod %*% ind / N)
-  gsvd$d[-(1:p)] <- 0
-  parameters$Gamma <- gsvd$u %*% diag(gsvd$d) %*% t(gsvd$u)
+  Gamma_mean <- matrix(0, q, q)
+  for (j in seq_len(N)) {
+    block <- (j - 1L) * q + seq_len(q)
+    Gamma_mean <- Gamma_mean + vars$gprod[, block, drop = FALSE]
+  }
+  Gamma_mean <- (Gamma_mean / N + t(Gamma_mean / N)) / 2
+  gamma_eigen <- eigen(Gamma_mean, symmetric = TRUE)
+  gamma_values <- pmax(gamma_eigen$values, 0)
+  if (p < length(gamma_values)) {
+    gamma_values[(p + 1L):length(gamma_values)] <- 0
+  }
+  parameters$Gamma <- gamma_eigen$vectors %*%
+    diag(gamma_values, nrow = length(gamma_values)) %*%
+    t(gamma_eigen$vectors)
   
   # Sigma contiene VARIANZE per misura. Il suo numeratore ha due termini:
   # 1) residui al quadrato, pesati con le probabilita dei cluster;
@@ -728,19 +778,26 @@
     alpha.pi <- t(matrix(apply(alpha, 2, function(x, piigivej, K) {
       rep(1, K) %*% (piigivej * x)
     }, t(piigivej), K), N, h)[curve, ])
-    lambda.zero <- solve(crossprod(S) + pert1 * diag(sum(q))) %*% 
-      crossprod(S, (curve_ok$value - diag(S %*% Lambda %*% alpha.pi) - gamma.pi) )
+    mean_cluster_effect <- rowSums((S %*% Lambda) * t(alpha.pi))
+    lambda.zero <- .mc_chol_solve(
+      crossprod(S) + pert1 * diag(q),
+      crossprod(S, curve_ok$value - mean_cluster_effect - gamma.pi),
+      context = "lambda.zero update"
+    )
     
     x <- curve_ok$value - S %*% lambda.zero
     # Calculate alpha.
     S.Lam <- S %*% Lambda
     for (i in 1:K) {
       S.Lam.pi <- S.Lam * piigivej[curve, i]
-      if (sum(piigivej[, i]) > 10 ^ (-4))
-        alpha[i, ] <- solve( crossprod(S.Lam.pi,S.Lam) ) %*%
-          crossprod(S.Lam.pi, x - diag(S %*% t(gamma[curve, i, ]) ) )
-      else
-        print("Warning: empty cluster")
+      if (sum(piigivej[, i]) <= 10 ^ (-4)) {
+        stop("Empty cluster encountered during the M-step.", call. = FALSE)
+      }
+      alpha[i, ] <- .mc_chol_solve(
+        crossprod(S.Lam.pi, S.Lam) + pert1 * diag(h),
+        crossprod(S.Lam.pi, x - rowSums(S * gamma[curve, i, ])),
+        context = paste0("alpha update for cluster ", i)
+      )
     }
     # Calculate Lambda given alpha. This is done by iterating
     # through each column of Lambda holding the other columns fixed.
@@ -766,8 +823,11 @@
                                 rep(alpha[, m], rep(N, K)),
                               c(1, 3),
                               sum)[curve, ]
-      Lambda[, m] <- solve( crossprod(S * pi.alphasq, S) + pert1 * diag(sum(q))) %*% t(S) %*%
-        (x * pi.alpha - otherLambda - (S * gamma.pi.alpha) %*% rep(1, sum(q))) #Aggiunta
+      Lambda[, m] <- .mc_chol_solve(
+        crossprod(S * pi.alphasq, S) + pert1 * diag(q),
+        crossprod(S, x * pi.alpha - otherLambda - rowSums(S * gamma.pi.alpha)),
+        context = paste0("Lambda update for direction ", m)
+      )
     }
     # Aggiorna le varianze con i nuovi lambda.zero, Lambda e alpha.
     # Soltanto i residui cambiano nel while; il contributo di covarianza
@@ -791,7 +851,10 @@
       
       # Dividiamo per le osservazioni della misura, non per i soggetti.
       # Nessuna radice quadrata: sigma[meas] rappresenta una varianza.
-      sigma[meas] <- (econtrib_meas + covariance_contrib[[meas]]) / n_meas
+      sigma[meas] <- max(
+        (econtrib_meas + covariance_contrib[[meas]]) / n_meas,
+        variance_floor
+      )
     }
     loopnumber <- loopnumber + 1
     
@@ -826,19 +889,35 @@
 
 
 # Preso senza modifiche, questa function mi calcola i cfit
-"fclustconst" <- function(parameters, vars, S, measureID) {
+"fclustconst" <- function(parameters, vars, S, measureID, curve_id = NULL) {
   # This function enforces the constraint (7) from the paper on the
   # parameters. This means that the alphas can be interpreted as the
   # number of standard deviations that the groups are apart etc.
   par <- parameters
-  # Use mean of measure-specific sigmas for the global constraint
   sigma_rows <- unname(par$sigma[as.character(measureID)])
-  V <- diag(sigma_rows, nrow = nrow(S)) + S %*% par$Gamma %*% t(S)
-  A <- crossprod(S, solve(V, S))  
-  #A <- t(S) %*% solve(sigma_mean * diag(dim(S)[1]) + S %*% par$Gamma %*% t(S)) %*% S
-  svdA <- svd(A)
-  sqrtA <- diag(sqrt(svdA$d)) %*% t(svdA$u)
-  negsqrtA <- svdA$u %*% diag(1 / sqrt(svdA$d))
+  if (is.null(curve_id)) {
+    curve_id <- rep(1L, nrow(S))
+  }
+  subject_rows <- split(seq_len(nrow(S)), curve_id)
+  A <- matrix(0, ncol(S), ncol(S))
+  for (rows in subject_rows) {
+    Si <- S[rows, , drop = FALSE]
+    Vi <- diag(sigma_rows[rows], length(rows)) +
+      Si %*% par$Gamma %*% t(Si)
+    A <- A + crossprod(
+      Si,
+      .mc_chol_solve(Vi, Si, context = "subject constraint covariance")
+    )
+  }
+  A <- (A + t(A)) / 2
+  svdA <- eigen(A, symmetric = TRUE)
+  floor_value <- max(svdA$values) * 1e-10
+  if (sum(svdA$values > floor_value) < ncol(par$Lambda)) {
+    stop("Constraint matrix is rank-deficient for the requested h.", call. = FALSE)
+  }
+  stable_values <- pmax(svdA$values, floor_value)
+  sqrtA <- diag(sqrt(stable_values)) %*% t(svdA$vectors)
+  negsqrtA <- svdA$vectors %*% diag(1 / sqrt(stable_values))
   finalsvd <- svd(sqrtA %*% par$Lambda)
   par$Lambda <- negsqrtA %*% finalsvd$u
   if (dim(par$Lambda)[2] > 1) {
@@ -878,7 +957,7 @@
 # Qui domandona da un milione di dollari, sulla S_ij
 "fclust_pred" <- function(fit,
                           data = NULL,
-                          reweight = FALSE,
+                          reweight = TRUE,
                           pert2 = 0) {
   # FullS <- data1$FullS
   S <- data$S
@@ -889,7 +968,7 @@
   N <- length(table(curve))
   h <- dim(par$alpha)[2]
   alpha.hat <- matrix(0, N, h)
-  K <- dim(fit$par$alpha)[1]
+  K <- nrow(par$alpha)
   distance <- matrix(0, N, K)
   Calpha <- array(0, c(N, h, h))
   for (i in 1:N) {
@@ -899,26 +978,34 @@
     n <- length(yi)
     # Build measure-specific variance matrix for subject i
     sigma_vec_i <- par$sigma[as.character(meas_i)]
-    Sigma <- diag(sigma_vec_i) + Si %*% par$Gamma %*% t(Si)
+    Sigma <- diag(pmax(sigma_vec_i, 1e-8)) + Si %*% par$Gamma %*% t(Si)
+    solved_S <- .mc_chol_solve(
+      Sigma, Si,
+      context = paste0("prediction covariance for subject ", i)
+    )
     # Calculate covariance for each alpha hat.
-    InvCalpha <- t(par$Lambda) %*% t(Si) %*% solve(Sigma) %*% Si %*%
-      par$Lambda
-    Calpha[i, , ] <- solve(InvCalpha + pert2 * diag(dim(InvCalpha)[1]))
+    InvCalpha <- crossprod(Si %*% par$Lambda, solved_S %*% par$Lambda)
+    Calpha[i, , ] <- .mc_chol_solve(
+      InvCalpha + max(pert2, 1e-10) * diag(nrow(InvCalpha)),
+      context = paste0("score covariance for subject ", i)
+    )
     # Calculate each alpha hat.
-    alpha.hat[i, ] <- Calpha[i, , ] %*% t(par$Lambda) %*% t(Si) %*% solve(Sigma) %*% (yi - Si %*% par$lambda.zero)
+    solved_residual <- .mc_chol_solve(
+      Sigma, yi - Si %*% par$lambda.zero,
+      context = paste0("prediction covariance for subject ", i)
+    )
+    alpha.hat[i, ] <- Calpha[i, , ] %*% t(par$Lambda) %*%
+      crossprod(Si, solved_residual)
     # Calculate the matrix of distances, relative to the
     # appropriate metric of each curve from each class centroid.
-    # Normalize distance by average sigma per measure to balance across different scales
-    n_meas_i <- length(unique(meas_i))
-    avg_sigma_i <- mean(par$sigma[as.character(meas_i)])
     for (k in 1:K) {
-      y <- as.vector(alpha.hat[i, ]) - fit$par$alpha[k, ]
+      y <- as.vector(alpha.hat[i, ]) - par$alpha[k, ]
       distance[i, k] <- (t(y) %*% InvCalpha %*% y)
     }
   }
   # Calculate final class predictions for each curve.
   class.pred <- rep(1, N)
-  log.pi <- log(fit$par$pi)
+  log.pi <- log(pmax(par$pi, .Machine$double.xmin))
   if (!reweight) {
     log.pi <- rep(0, K)
   }
@@ -926,19 +1013,12 @@
   # log_unnorm_probs is N × K where each row k contains log(pi_k) - distance_{i,k}/2
   log_unnorm_probs <- t(log.pi - t(distance) / 2)
   # Subtract max per row to prevent underflow in exp()
-  max_per_row <- apply(log_unnorm_probs, 1, max)
-  log_unnorm_probs <- log_unnorm_probs - max_per_row
-  # Now exp() is numerically stable
-  probs <- exp(log_unnorm_probs)
-  probs <- probs / apply(probs, 1, sum)
-  m <- probs[, 1]
-  if (K != 1) {
-    for (k in 2:K) {
-      test <- (probs[, k] > m)
-      class.pred[test] <- k
-      m[test] <- probs[test, k]
-    }
-  }
+  probs <- do.call(rbind, lapply(seq_len(N), function(row) {
+    .mc_softmax_log(log_unnorm_probs[row, ])
+  }))
+  probs <- matrix(probs, nrow = N, ncol = K)
+  class.pred <- max.col(probs, ties.method = "first")
+  m <- probs[cbind(seq_len(N), class.pred)]
   pred <- list(
     Calpha = Calpha,
     alpha.hat = alpha.hat,
@@ -1005,11 +1085,11 @@
   M <- sort(as.character(unique(data$measureID)))
 
   tau2 <- tau / tau1
-  sigma <- fit$par$sigma # Now measure-specific: sigma is a named vector indexed by measure
-  Gamma <- fit$par$Gamma # vanno prese ncol pari al valore di q[j]
-  Lambda <- fit$par$Lambda # Prendo le righe pari al valore di q[j]
-  alpha <- fit$par$alpha
-  lambda.zero <- as.vector(fit$par$lambda.zero)
+  sigma <- fit$parameters$sigma # Now measure-specific: sigma is a named vector indexed by measure
+  Gamma <- fit$parameters$Gamma # vanno prese ncol pari al valore di q[j]
+  Lambda <- fit$parameters$Lambda # Prendo le righe pari al valore di q[j]
+  alpha <- fit$parameters$alpha
+  lambda.zero <- as.vector(fit$parameters$lambda.zero)
 
   # Dopo aver estratto i parametri, li tiro fouri per ogni curva di appartenenza.
   a_old <- 1
@@ -1049,33 +1129,30 @@
       ni <- dim(Sij)[1]
       # Use measure-specific sigma for this measure
       sigma_j <- sigma[as.character(gei)]
-      invvar <- diag(1 / rep(sigma_j, ni))
-      covx <- Sij %*% Gamma1 %*% t(Sij) + solve(invvar)
+      sigma_j <- max(sigma_j, 1e-8)
+      covx <- Sij %*% Gamma1 %*% t(Sij) + diag(sigma_j, ni)
       centx <- data$value[data$jamesID == i &
         data$measureID == gei ] - Sij %*% Lambda.alpha
-      d <- exp(-diag(t(centx) %*% solve(covx) %*% centx) / 2) * fit$par$pi
-      if (sum(d) != 0) {
-        pi <- d / sum(d)
-        ord <- order(-pi)
-        numb <- min(sum(cumsum(pi[ord]) <= tau1) + 1, nrow(alpha))
-      } else {
-        # Da controllare: prima il numb era fuori ma dava errore in  sum(cumsum(pi[ord]) <= tau1) + 1 > numero di righe di alfa
-
-        pi <- rep(0, length(d))
-        ord <- order(-pi)
-        numb <- nrow(alpha)
-      }
+      solved_centx <- .mc_chol_solve(
+        covx, centx,
+        context = paste0("curve prediction covariance for subject ", i)
+      )
+      log_weights <- log(pmax(fit$parameters$pi, .Machine$double.xmin)) -
+        colSums(centx * solved_centx) / 2
+      pi <- .mc_softmax_log(log_weights)
+      ord <- order(-pi)
+      numb <- min(sum(cumsum(pi[ord]) <= tau1) + 1, nrow(alpha))
 
       K <- length(pi)
       mu <- lambda.zero1 + Lambda1 %*% t(alpha * pi) %*% rep(1, K)
-      cov <- (
-        Gamma1 - Gamma1 %*% t(Sij) %*% solve(diag(ni) + Sij %*% Gamma1 %*%
-          t(Sij) / sigma_j) %*% Sij %*% Gamma1 /
-          sigma_j
-      ) / sigma_j
-      etapred[ind, ] <- mu + cov %*% t(Sij) %*% (y - Sij %*% mu)
+      conditional_cov <- Gamma1 - Gamma1 %*% t(Sij) %*%
+        .mc_chol_solve(covx, Sij %*% Gamma1,
+                       context = "curve prediction covariance")
+      etapred[ind, ] <- mu + Gamma1 %*% t(Sij) %*%
+        .mc_chol_solve(covx, y - Sij %*% mu,
+                       context = "curve prediction covariance")
 
-      v <- pmax(diag(FullSj %*% (cov * sigma_j) %*% t(FullSj)), 0)
+      v <- pmax(rowSums((FullSj %*% conditional_cov) * FullSj), 0)
       pse <- sqrt(v + sigma_j)
       se <- sqrt(v)
 
@@ -1083,11 +1160,14 @@
       for (j in 1:numb) {
         #
         mu <- lambda.zero1 + Lambda1 %*% alpha[ord[j], ]
-        mean <- FullSj %*% (mu + cov %*% t(Sij) %*% (y - Sij %*% mu))
-        upper.p[, j] <- mean + qnorm(tau2) * pse
-        lower.p[, j] <- mean - qnorm(tau2) * pse
-        upper.c[, j] <- mean + qnorm(tau2) * se
-        lower.c[, j] <- mean - qnorm(tau2) * se
+        conditional_mean <- mu + Gamma1 %*% t(Sij) %*%
+          .mc_chol_solve(covx, y - Sij %*% mu,
+                         context = "curve prediction covariance")
+        mean <- FullSj %*% conditional_mean
+        upper.p[, j] <- mean + stats::qnorm(tau2) * pse
+        lower.p[, j] <- mean - stats::qnorm(tau2) * pse
+        upper.c[, j] <- mean + stats::qnorm(tau2) * se
+        lower.c[, j] <- mean - stats::qnorm(tau2) * se
       }
 
       upci[ind, ] <- nummax(upper.c)$max

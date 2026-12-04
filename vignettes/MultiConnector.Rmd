@@ -1,53 +1,142 @@
 ---
-title: "MultiConnector Vignettes"
-subtitle: "Index and quick links to analysis guides"
-author: "MultiConnector Development Team"
-date: "`r Sys.Date()`"
-output:
-  html_document:
-    toc: true
-    toc_float: true
-    theme: flatly
-    highlight: tango
-    code_folding: show
+title: "Getting started with MultiConnector"
+author: "Francesca Cordero, Simone Pernice, and Roberta Sirovich"
+output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{MultiConnector}
+  %\VignetteIndexEntry{Getting started with MultiConnector}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-# Welcome
-
-This is the index vignette for the MultiConnector package. Use the links below to open the detailed analysis guides.
-
-## Available Guides
-
-- One-dimensional analysis: `vignette("One-Dimensional Functional Clustering Guide", package = "MultiConnector")`
-- Two-dimensional analysis: `vignette("Two-Dimensional Functional Clustering Analysis", package = "MultiConnector")`
-
-## How to view vignettes
-
-If vignettes are not showing after installation, make sure you installed the package with vignettes built.
-
-```r
-# From a local checkout
-# (build vignettes during install)
-devtools::install_local(".", build_vignettes = TRUE)
-
-# From GitHub
-devtools::install_github("qBioTurin/MultiConnector", build_vignettes = TRUE)
-
-# Or, inside the repo, build vignettes only
-devtools::build_vignettes()
-
-# Then browse
-browseVignettes("MultiConnector")
-# Or open by name
-vignette("MultiConnector")
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5
+)
 ```
 
-## Troubleshooting
+MultiConnector fits model-based functional clustering solutions to irregular,
+possibly multivariate longitudinal data. This vignette demonstrates the core
+CPU workflow on a small reproducible dataset.
 
-- Ensure DESCRIPTION contains `VignetteBuilder: knitr` and Suggests `knitr, rmarkdown` (this package does).
-- If you installed without vignettes, rebuild with `build_vignettes = TRUE` or run `devtools::build_vignettes()`.
-- For binary installs (e.g., on some platforms), source vignettes may be omitted; install from source to include them.
+## Prepare longitudinal data
+
+Measurements must be in long format. Subjects can have different observation
+times and different numbers of observations.
+
+```{r data}
+library(MultiConnector)
+
+n_subjects <- 12L
+curves <- do.call(rbind, lapply(seq_len(n_subjects), function(subject) {
+  latent_group <- if (subject <= n_subjects / 2) -1 else 1
+  do.call(rbind, lapply(c("marker_a", "marker_b"), function(measure) {
+    times <- seq(0, 1, length.out = 6L + subject %% 3L)
+    signal <- if (measure == "marker_a") sin(pi * times) else cos(pi * times)
+    data.frame(
+      subjID = paste0("S", subject),
+      measureID = measure,
+      time = times,
+      value = signal + 1.5 * latent_group + subject / 100
+    )
+  }))
+}))
+
+annotations <- data.frame(
+  subjID = paste0("S", seq_len(n_subjects)),
+  known_group = rep(c("A", "B"), each = n_subjects / 2)
+)
+
+data <- ConnectorData(curves, annotations)
+getMeasures(data)
+```
+
+`ConnectorData()` validates identifiers, measures, times, values, and
+annotations, then constructs a `CONNECTORData` object.
+
+## Choose spline dimensions
+
+For a real analysis, evaluate plausible dimensions by cross-validation:
+
+```{r p-search, eval=FALSE}
+p_search <- estimatepDimension(
+  data,
+  p = 2:5,
+  cores = 4,
+  seed = 68511
+)
+p_vector <- p_search$p_suggested
+```
+
+To keep this vignette fast, we use three basis functions for each measure:
+
+```{r p-vector}
+p_vector <- setNames(c(3L, 3L), getMeasures(data))
+p_vector
+```
+
+## Fit and select a clustering solution
+
+```{r clustering}
+fits <- estimateCluster(
+  data,
+  G = 2L,
+  p = p_vector,
+  h = 1L,
+  runs = 2L,
+  cores = 1L,
+  seed = 68511
+)
+
+selected <- selectCluster(fits, G = 2L, best = "MinfDB")
+getClusters(selected)
+```
+
+For final analyses, evaluate a scientifically meaningful range of `G` and use
+more random starts. Selection metrics should be combined with stability,
+inspection of fitted curves, and domain knowledge.
+
+## Validate and interpret
+
+```{r validation, fig.show='hide'}
+validation <- validateCluster(selected)
+head(validation$entropy_silhouette_table)
+clusterDistribution(selected, "known_group", include_totals = TRUE)
+```
+
+Additional interpretation functions include `DiscriminantPlot()`,
+`MaximumDiscriminationFunction()`, `splinePlot()`, and `SubjectInfo()`.
+
+## Parallel and GPU execution
+
+Set `cores > 1` to parallelise independent CPU tasks. MultiConnector creates a
+temporary future plan when necessary and limits each worker to one BLAS/OpenMP
+thread.
+
+GPU assessment is explicit and optional:
+
+```{r gpu, eval=FALSE}
+gpu_fits <- estimateClusterGPU(
+  data,
+  G = 2:6,
+  p = p_vector,
+  runs = 50,
+  cores = 4,
+  dtype = "float64"
+)
+```
+
+The current GPU path accelerates dense distance and silhouette calculations;
+model fitting remains on the CPU. CUDA or Apple MPS must be available.
+
+## Reproducibility
+
+Always record the seed, package version, and session information with the
+analysis result.
+
+```{r session}
+packageVersion("MultiConnector")
+sessionInfo()
+```

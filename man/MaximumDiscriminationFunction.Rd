@@ -10,7 +10,7 @@ MaximumDiscriminationFunction(CONNECTORDataClustered, absvalue = TRUE)
 \S4method{MaximumDiscriminationFunction}{CONNECTORDataClustered}(CONNECTORDataClustered, absvalue = TRUE)
 }
 \arguments{
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 
 \item{absvalue}{Logical; if \code{TRUE}, plot absolute weights. If \code{FALSE}, retain
 their signs.}
@@ -18,15 +18,15 @@ their signs.}
 \value{
 MaximumDiscriminationFunction returns a list containing:
 \itemize{
-  \item \code{DiscrFunctionsPlot}: A ggplot object showing overlapping discriminant functions for each measure in a grid.
-  \item \code{Separated}: A ggplot object showing separated discriminant functions, ordered by their total absolute area.
-  \item \code{measure_areas}: Total absolute coefficient area per measure; this is not a percentage of clustering importance.
-  \item \code{LocalSeparationPlot}: A ggplot comparing the local separation index across measures on a common vertical scale.
-  \item \code{local_separation}: A data frame with \code{measureID}, \code{Time}, \code{BetweenVariance}, \code{WithinVariance}, and \code{LocalSeparation}.
-  \item \code{separation_summary}: Per-measure \code{MeanSeparation} and \code{Area}, integrated over the common interval \code{TimeStart} to \code{TimeEnd}, sorted by decreasing mean separation.
-  \item \code{SeparationSummaryPlot}: A horizontal bar chart of mean local separation over the common time interval.
-  \item \code{SeparationOverview}: A patchwork combining the local separation and summary plots.
-  \item \code{separation_intervals}: Background-band cells with \code{TimeStart}, \code{TimeEnd}, and the leading \code{measureID}; \code{NA} denotes ties or unavailable comparisons.
+\item \code{DiscrFunctionsPlot}: A ggplot object showing overlapping discriminant functions for each measure in a grid.
+\item \code{Separated}: A ggplot object showing separated discriminant functions, ordered by their total absolute area.
+\item \code{measure_areas}: Total absolute coefficient area per measure; this is not a percentage of clustering importance.
+\item \code{LocalSeparationPlot}: A ggplot comparing the local separation index across measures on a common vertical scale.
+\item \code{local_separation}: A data frame with \code{measureID}, \code{Time}, \code{BetweenVariance}, \code{WithinVariance}, and \code{LocalSeparation}.
+\item \code{separation_summary}: Per-measure \code{MeanSeparation} and \code{Area}, integrated over the common interval \code{TimeStart} to \code{TimeEnd}, sorted by decreasing mean separation.
+\item \code{SeparationSummaryPlot}: A horizontal bar chart of mean local separation over the common time interval.
+\item \code{SeparationOverview}: A patchwork combining the local separation and summary plots.
+\item \code{separation_intervals}: Background-band cells with \code{TimeStart}, \code{TimeEnd}, and the leading \code{measureID}; \code{NA} denotes ties or unavailable comparisons.
 }
 }
 \description{

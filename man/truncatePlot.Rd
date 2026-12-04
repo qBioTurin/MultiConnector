@@ -22,7 +22,7 @@ truncatePlot(
 )
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{feature}{Optional annotation column used to colour the curves.}
 

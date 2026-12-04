@@ -10,7 +10,7 @@ DiscriminantPlot(CONNECTORDataClustered, feature = NULL)
 \S4method{DiscriminantPlot}{CONNECTORDataClustered}(CONNECTORDataClustered, feature = NULL)
 }
 \arguments{
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object created with \code{\link[=selectCluster]{selectCluster()}}.
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object created with \code{\link[=selectCluster]{selectCluster()}}.
 This contains the clustered data along with cluster assignments and parameters.}
 
 \item{feature}{Optional character string specifying a feature from the annotations to use for
