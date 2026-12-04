@@ -33,7 +33,8 @@ the reference model.}
 \item{cores}{Positive integer controlling execution across subjects.
 \code{cores = 1} is sequential; \code{cores > 1} activates future execution. An
 active \code{\link[future:plan]{future::plan()}} is honoured; otherwise a temporary multisession
-plan is created.}
+plan is created. Each worker is temporarily limited to one BLAS/OpenMP
+thread to prevent oversubscription.}
 
 \item{entropyCutoff}{Numeric entropy threshold. A subject is assigned when its
 entropy is below this value or its largest posterior probability exceeds

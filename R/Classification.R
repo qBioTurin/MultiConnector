@@ -50,7 +50,8 @@ setValidity("CONNECTORDataClassified", function(object) {
 #' @param cores Positive integer controlling execution across subjects.
 #'   `cores = 1` is sequential; `cores > 1` activates future execution. An
 #'   active [future::plan()] is honoured; otherwise a temporary multisession
-#'   plan is created.
+#'   plan is created. Each worker is temporarily limited to one BLAS/OpenMP
+#'   thread to prevent oversubscription.
 #' @param entropyCutoff Numeric entropy threshold. A subject is assigned when its
 #'   entropy is below this value or its largest posterior probability exceeds
 #'   `probCutoff`.

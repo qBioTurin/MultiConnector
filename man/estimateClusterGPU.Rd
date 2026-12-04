@@ -42,7 +42,8 @@ state.}
 sequential; \code{cores > 1} activates future execution for distinct candidate
 partitions. An active \code{\link[future:plan]{future::plan()}} is honoured; otherwise a temporary
 multisession plan with \code{cores} workers is created and restored on exit.
-Small searches can be faster with \code{cores = 1}.}
+Each future worker is temporarily limited to one BLAS/OpenMP thread to
+prevent oversubscription. Small searches can be faster with \code{cores = 1}.}
 
 \item{dtype}{GPU floating-point type. \code{"float64"} is the default for
 numerical stability; \code{"float32"} uses less device memory and may be faster,

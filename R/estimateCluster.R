@@ -290,7 +290,8 @@
 #'   sequential; `cores > 1` activates future execution for distinct candidate
 #'   partitions. An active [future::plan()] is honoured; otherwise a temporary
 #'   multisession plan with `cores` workers is created and restored on exit.
-#'   Small searches can be faster with `cores = 1`.
+#'   Each future worker is temporarily limited to one BLAS/OpenMP thread to
+#'   prevent oversubscription. Small searches can be faster with `cores = 1`.
 #' @param cov_rank Optional positive integer rank for the random-effect
 #'   covariance. `NULL` uses `min(5, sum(p), n_subjects)`.
 #'

@@ -11,7 +11,8 @@
 #' @param cores Positive integer controlling execution. `cores = 1` is always
 #'   sequential; `cores > 1` activates future execution across CV folds. An
 #'   active [future::plan()] is honoured; otherwise a temporary multisession
-#'   plan is created. There are at most ten independent folds per measure.
+#'   plan is created. Each worker is temporarily limited to one BLAS/OpenMP
+#'   thread. There are at most ten independent folds per measure.
 #' @param seed Positive integer seed used to construct folds and parallel RNG
 #'   streams, or `NULL` to use the current RNG state.
 #'

@@ -48,6 +48,49 @@
   function() future::plan(old_plan)
 }
 
+.mc_with_single_thread_blas <- function(code) {
+  thread_vars <- c(
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "BLIS_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS"
+  )
+  old_env <- Sys.getenv(thread_vars, unset = NA_character_)
+  old_blas <- tryCatch(
+    RhpcBLASctl::blas_get_num_procs(),
+    error = function(e) NULL
+  )
+  old_omp <- tryCatch(
+    RhpcBLASctl::omp_get_max_threads(),
+    error = function(e) NULL
+  )
+
+  on.exit({
+    present <- !is.na(old_env)
+    if (any(present)) {
+      do.call(Sys.setenv, as.list(old_env[present]))
+    }
+    if (any(!present)) {
+      Sys.unsetenv(thread_vars[!present])
+    }
+    if (length(old_blas) == 1L && !is.na(old_blas) && old_blas >= 1L) {
+      try(RhpcBLASctl::blas_set_num_threads(old_blas), silent = TRUE)
+    }
+    if (length(old_omp) == 1L && !is.na(old_omp) && old_omp >= 1L) {
+      try(RhpcBLASctl::omp_set_num_threads(old_omp), silent = TRUE)
+    }
+  }, add = TRUE)
+
+  do.call(
+    Sys.setenv,
+    as.list(stats::setNames(rep("1", length(thread_vars)), thread_vars))
+  )
+  try(RhpcBLASctl::blas_set_num_threads(1L), silent = TRUE)
+  try(RhpcBLASctl::omp_set_num_threads(1L), silent = TRUE)
+  force(code)
+}
+
 .mc_lapply <- function(X, FUN, ..., cores = 1L,
                        seed = TRUE, scheduling = 1) {
   cores <- .mc_positive_integer(cores, "cores")
@@ -72,7 +115,11 @@
 
   future.apply::future_lapply(
     X,
-    FUN,
+    function(element, worker_fun, thread_guard, ...) {
+      thread_guard(worker_fun(element, ...))
+    },
+    worker_fun = FUN,
+    thread_guard = .mc_with_single_thread_blas,
     ...,
     future.seed = seed,
     future.scheduling = scheduling,
