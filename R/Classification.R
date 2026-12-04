@@ -209,7 +209,7 @@ setMethod(
     }
 
     # Extract weights (probabilities)
-    df <- as.data.frame(t(sapply(ALL.runs, function(x) x$prob)), row.names = F)
+    df <- as.data.frame(t(sapply(ALL.runs, function(x) x$prob)), row.names = FALSE)
     df$ID <- IDcurves
     df <- df %>% relocate(ID)
 

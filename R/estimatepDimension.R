@@ -90,7 +90,8 @@ setMethod("estimatepDimension",
       })
       names(res) <- i
     } else {
-      stop("measures given is not present in the CONNETCTORData object")
+      stop("'i' contains measures that are not present in the CONNECTORData object.",
+           call. = FALSE)
     }
 
     time_diff <- Sys.time() - start

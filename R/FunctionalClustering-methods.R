@@ -290,8 +290,8 @@
   # Calcolo i valori che mi servono
   lambda.zero <- apply(classmean, 2, mean)
 
-  Lambda <- as.matrix(svd(scale(classmean, scale = F))$v[, 1:h])
-  alpha <- scale(classmean, scale = F) %*% Lambda
+  Lambda <- as.matrix(svd(scale(classmean, scale = FALSE))$v[, 1:h])
+  alpha <- scale(classmean, scale = FALSE) %*% Lambda
 
   gamma <- t(t(CLUSTData$points) - lambda.zero - (Lambda %*% t(alpha[class, ])))
   gprod <- NULL

@@ -87,9 +87,21 @@ importFrom(rlang,
   .data,
   sym
 )
+importFrom(stats,
+  complete.cases,
+  kmeans,
+  prcomp,
+  setNames
+)
 importFrom(tibble,as_tibble)
 importFrom(tidyr,
   expand,
   gather,
   spread
+)
+importFrom(utils,
+  capture.output,
+  head,
+  packageVersion,
+  tail
 )

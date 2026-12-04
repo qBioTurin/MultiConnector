@@ -82,7 +82,10 @@ setMethod("selectCluster", signature(), function(results, G, best) {
       slice(1) %>%
       ungroup()
   } else {
-    stop("Error: 'best' must be 'MaxFeq' or 'MinfDB' or 'MaxSilhouette'")
+    stop(
+      "'best' must be one of 'MaxFreq', 'MinfDB', or 'MaxSilhouette'.",
+      call. = FALSE
+    )
   }
   pos <- indexesfiltered %>%
     filter(.data[[sym("G")]] == !!G, Indexes == "fDB") %>%
