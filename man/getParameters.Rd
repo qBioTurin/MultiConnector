@@ -10,7 +10,7 @@ getParameters(object)
 \S4method{getParameters}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A list with \code{G} (number of clusters), \code{p} (named number of spline

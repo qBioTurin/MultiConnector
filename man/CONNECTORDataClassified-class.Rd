@@ -19,10 +19,10 @@ column, and one posterior-probability column per cluster.}
 entropy, maximum posterior probability, and the final cluster label (or
 \code{"Unclassified"}) for every subject.}
 
-\item{\code{ClassificationData}}{The \linkS4class{CONNECTORData} object containing the new
+\item{\code{ClassificationData}}{The \link[=CONNECTORData-class]{CONNECTORData} object containing the new
 curves.}
 
-\item{\code{ClusteredData}}{The \linkS4class{CONNECTORDataClustered} model used for
+\item{\code{ClusteredData}}{The \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} model used for
 classification.}
 }}
 

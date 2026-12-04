@@ -3,7 +3,7 @@
 \name{estimateCluster}
 \alias{estimateCluster}
 \alias{estimateCluster,CONNECTORData-method}
-\title{Fit functional clustering solutions}
+\title{Fit functional clustering solutions on the CPU}
 \usage{
 estimateCluster(
   CONNECTORData,
@@ -13,9 +13,7 @@ estimateCluster(
   runs = 50,
   seed = 2404,
   cores = 1,
-  PercPCA = 0.85,
-  MinErrFreq = 0,
-  pert = 0.01
+  cov_rank = NULL
 )
 
 \S4method{estimateCluster}{CONNECTORData}(
@@ -26,13 +24,11 @@ estimateCluster(
   runs = 50,
   seed = 2404,
   cores = 1,
-  PercPCA = 0.85,
-  MinErrFreq = 0,
-  pert = 0.01
+  cov_rank = NULL
 )
 }
 \arguments{
-\item{CONNECTORData}{A \linkS4class{CONNECTORData} object.}
+\item{CONNECTORData}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{G}{Integer vector containing the numbers of clusters to fit.}
 
@@ -53,11 +49,14 @@ each value of \code{G}.}
 \item{seed}{Integer random seed, or \code{NULL} to use the current random-number
 state.}
 
-\item{cores}{Positive integer number of worker processes used to fit distinct
-candidate partitions. Small searches can be faster with \code{cores = 1}.}
+\item{cores}{Positive integer controlling execution. \code{cores = 1} is always
+sequential; \code{cores > 1} activates future execution for distinct candidate
+partitions. An active \code{\link[future:plan]{future::plan()}} is honoured; otherwise a temporary
+multisession plan with \code{cores} workers is created and restored on exit.
+Small searches can be faster with \code{cores = 1}.}
 
-\item{PercPCA, MinErrFreq, pert}{Reserved arguments retained for backward
-compatibility; they are not currently used.}
+\item{cov_rank}{Optional positive integer rank for the random-effect
+covariance. \code{NULL} uses \code{min(5, sum(p), n_subjects)}.}
 }
 \value{
 A list with:
@@ -66,13 +65,16 @@ A list with:
 including \code{TT}, \code{fDB}, and silhouette metrics, fitted parameters, \code{h},
 and partition frequency;
 \item \code{KData}: the preprocessed spline bases and longitudinal data;
-\item \code{Seed}: the supplied random seed.
+\item \code{Seed}: the supplied random seed;
+\item \code{Backend}: numerical backend, resolved device, dtype, and requested
+core count.
 }
 }
 \description{
-Fits the functional clustering model for several requested numbers of
-clusters and random k-means initialisations. Equivalent initial partitions
-are grouped before model fitting and their occurrence frequency is retained.
+Fits the functional clustering model on the CPU for several requested
+numbers of clusters and random k-means initialisations. Equivalent initial
+partitions are grouped before model fitting and their occurrence frequency
+is retained. Use \code{\link[=estimateClusterGPU]{estimateClusterGPU()}} for GPU-accelerated assessment.
 }
 \details{
 \strong{Clustering Approach:}
@@ -122,6 +124,7 @@ quick_results <- estimateCluster(
 \seealso{
 \code{\link{ConnectorData}} for creating input data objects,
 \code{\link{estimatepDimension}} for selecting spline dimensions,
+\code{\link[=estimateClusterGPU]{estimateClusterGPU()}} for GPU-accelerated assessment,
 \code{\link{selectCluster}} for choosing optimal solutions,
 \code{\link{validateCluster}} for validating results
 }

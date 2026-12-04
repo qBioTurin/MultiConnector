@@ -10,7 +10,7 @@ SubjectInfo(CONNECTORDataClustered, subjIDs, colors = NULL)
 \S4method{SubjectInfo}{CONNECTORDataClustered}(CONNECTORDataClustered, subjIDs, colors = NULL)
 }
 \arguments{
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 
 \item{subjIDs}{Character vector of subject identifiers to inspect.}
 

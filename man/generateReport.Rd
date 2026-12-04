@@ -30,10 +30,10 @@ generateReport(
 )
 }
 \arguments{
-\item{data}{Optional \linkS4class{CONNECTORData} object. It may be omitted when
+\item{data}{Optional \link[=CONNECTORData-class]{CONNECTORData} object. It may be omitted when
 \code{clustered_data} is supplied.}
 
-\item{clustered_data}{Optional \linkS4class{CONNECTORDataClustered} object or list
+\item{clustered_data}{Optional \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object or list
 of such objects returned by \code{\link[=selectCluster]{selectCluster()}}.}
 
 \item{report_title}{Character string used as the report title.}

@@ -33,10 +33,16 @@ Imports:
     tidyr,
     viridis
 Suggests:
+    bench,
+    future,
+    future.apply,
+    parallelly,
     kableExtra,
     knitr,
     rmarkdown,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    torch
+Config/testthat/edition: 3
 VignetteBuilder: knitr
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
+Config/roxygen2/version: 8.1.2

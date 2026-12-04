@@ -10,13 +10,13 @@ filterData(data, minPoints = 3)
 \S4method{filterData}{CONNECTORData}(data, minPoints = 3)
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{minPoints}{Positive integer giving the minimum number of observations
 required for every subject-measure curve. Defaults to \code{3}.}
 }
 \value{
-A \linkS4class{CONNECTORData} object containing the retained subjects. If
+A \link[=CONNECTORData-class]{CONNECTORData} object containing the retained subjects. If
 no subject is removed, the original object is returned.
 }
 \description{

@@ -10,7 +10,7 @@ splinePlot(CONNECTORDataClustered)
 \S4method{splinePlot}{CONNECTORDataClustered}(CONNECTORDataClustered)
 }
 \arguments{
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object created
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object created
 by \code{\link[=selectCluster]{selectCluster()}}.}
 }
 \value{

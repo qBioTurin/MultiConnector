@@ -10,7 +10,7 @@ getClusterNames(object)
 \S4method{getClusterNames}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A character vector with one label per cluster. Numeric labels are

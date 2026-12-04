@@ -10,7 +10,7 @@ plotTimes(data, large = FALSE, measureIDs = NULL)
 \S4method{plotTimes}{CONNECTORData}(data, large = FALSE, measureIDs = NULL)
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{large}{Logical. If \code{FALSE}, return the compact coverage summary. If
 \code{TRUE}, add the two-dimensional observation-time density plot.}

@@ -29,7 +29,7 @@ data frame/tibble containing subject-level annotations. It must contain
 measure to the interval \verb{[0, 1]} using \code{(value - min) / (max - min)}.}
 }
 \value{
-A validated \linkS4class{CONNECTORData} object. The constructor also prints
+A validated \link[=CONNECTORData-class]{CONNECTORData} object. The constructor also prints
 a short summary of the imported curves.
 }
 \description{
@@ -62,5 +62,5 @@ getMeasures(data)
 
 }
 \seealso{
-\linkS4class{CONNECTORData}, \code{\link[=filterData]{filterData()}}, \code{\link[=truncate]{truncate()}}
+\link[=CONNECTORData-class]{CONNECTORData}, \code{\link[=filterData]{filterData()}}, \code{\link[=truncate]{truncate()}}
 }

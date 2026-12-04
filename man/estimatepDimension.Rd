@@ -5,20 +5,25 @@
 \alias{estimatepDimension,CONNECTORData-method}
 \title{Select spline dimensions by cross-validation}
 \usage{
-estimatepDimension(data, i = NULL, p, cores = 1)
+estimatepDimension(data, i = NULL, p, cores = 1, seed = 2404)
 
-\S4method{estimatepDimension}{CONNECTORData}(data, i = NULL, p, cores = 1)
+\S4method{estimatepDimension}{CONNECTORData}(data, i = NULL, p, cores = 1, seed = 2404)
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{i}{Optional character vector naming measures to analyse. \code{NULL} analyses
 every measure.}
 
 \item{p}{Integer vector of candidate spline-basis dimensions.}
 
-\item{cores}{Positive integer number of worker processes. At most ten workers
-are used.}
+\item{cores}{Positive integer controlling execution. \code{cores = 1} is always
+sequential; \code{cores > 1} activates future execution across CV folds. An
+active \code{\link[future:plan]{future::plan()}} is honoured; otherwise a temporary multisession
+plan is created. There are at most ten independent folds per measure.}
+
+\item{seed}{Positive integer seed used to construct folds and parallel RNG
+streams, or \code{NULL} to use the current RNG state.}
 }
 \value{
 A named list containing one patchwork diagnostic plot per analysed

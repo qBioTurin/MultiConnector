@@ -17,7 +17,7 @@
 \item{object}{A MultiConnector object or an \code{\link[=estimateCluster]{estimateCluster()}} result.}
 }
 \value{
-For \linkS4class{CONNECTORData} and \linkS4class{CONNECTORDataClassified} objects,
+For \link[=CONNECTORData-class]{CONNECTORData} and \link[=CONNECTORDataClassified-class]{CONNECTORDataClassified} objects,
 invisibly returns \code{NULL} after printing. For a clustering-search list,
 returns a data frame containing the maximum-frequency, minimum-fDB, and
 maximum-silhouette solutions for each \code{G}.

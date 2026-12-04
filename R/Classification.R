@@ -26,6 +26,18 @@ setClass(
   )
 )
 
+setValidity("CONNECTORDataClassified", function(object) {
+  errors <- character()
+  if (!"subjID" %in% names(object@ClassMatrix)) {
+    errors <- c(errors, "ClassMatrix must contain subjID")
+  }
+  if (!all(c("subjID", "Cluster", "Entropy", "MajorProb") %in%
+           names(object@ClassMatrix_entropy))) {
+    errors <- c(errors, "ClassMatrix_entropy is missing required columns")
+  }
+  if (length(errors) == 0L) TRUE else errors
+})
+
 #' Classify new longitudinal curves
 #'
 #' Projects new curves onto a fitted functional clustering model and computes
@@ -35,11 +47,15 @@ setClass(
 #'   measures must be compatible with those in the fitted model.
 #' @param CONNECTORDataClustered A [CONNECTORDataClustered-class] object used as
 #'   the reference model.
-#' @param cores Positive integer number of worker processes used across subjects.
+#' @param cores Positive integer controlling execution across subjects.
+#'   `cores = 1` is sequential; `cores > 1` activates future execution. An
+#'   active [future::plan()] is honoured; otherwise a temporary multisession
+#'   plan is created.
 #' @param entropyCutoff Numeric entropy threshold. A subject is assigned when its
 #'   entropy is below this value or its largest posterior probability exceeds
 #'   `probCutoff`.
 #' @param probCutoff Numeric threshold for the largest posterior probability.
+#' @param seed Positive integer used for parallel RNG streams, or `NULL`.
 #'
 #' @return A [CONNECTORDataClassified-class] object.
 #'
@@ -70,7 +86,8 @@ setClass(
 setGeneric("ClassificationCurves", function(data,
                                             CONNECTORDataClustered,
                                             cores = 1,
-                                            entropyCutoff = 1, probCutoff = 0.6) {
+                                            entropyCutoff = 1, probCutoff = 0.6,
+                                            seed = 2404) {
   standardGeneric("ClassificationCurves")
 })
 
@@ -81,7 +98,8 @@ setMethod(
   function(data,
            CONNECTORDataClustered,
            cores = 1,
-           entropyCutoff = 1, probCutoff = 0.6) {
+           entropyCutoff = 1, probCutoff = 0.6,
+           seed = 2404) {
     if (!inherits(CONNECTORDataClustered, "CONNECTORDataClustered")) {
       stop("CONNECTORDataClustered must be of class 'CONNECTORDataClustered'. Current class: ", class(CONNECTORDataClustered))
     }
@@ -93,8 +111,10 @@ setMethod(
     CData$jamesID <- as.integer(factor(CData$subjID, levels = unique(CData$subjID)))
     M <- sort(unique(CData$measureID))
 
-    nworkers <- detectCores()
-    if (nworkers < cores) cores <- nworkers
+    cores <- .mc_positive_integer(cores, "cores")
+    restore_plan <- .mc_activate_future_plan(cores)
+    on.exit(restore_plan(), add = TRUE)
+    if (!is.null(seed)) seed <- .mc_positive_integer(seed, "seed")
     parameters <- CONNECTORDataClustered@CfitandParameters$cfit$parameters
 
     grid <- CONNECTORDataClustered@KData$TimeGrids
@@ -117,6 +137,15 @@ setMethod(
 
     newGrid <- data@TimeGrids
 
+    model_measures <- names(grid)
+    if (!setequal(as.character(M), model_measures)) {
+      stop(
+        "New data measures must exactly match the fitted model measures: ",
+        paste(model_measures, collapse = ", "),
+        call. = FALSE
+      )
+    }
+
     Snew <- lapply(M, function(j) {
       FullSm <- FullS[[j]]
       Gridm <- grid[[j]]
@@ -132,20 +161,9 @@ setMethod(
     IDcurves <- unique(CData$subjID)
     clusterNames <- getClusterNames(CONNECTORDataClustered)
 
-    cl <- makeCluster(cores)
-    clusterCall(cl, function() {
-      library(dplyr)
-      library(ggplot2)
-      library(mvtnorm)
-      library(tidyr)
-    })
-    clusterExport(cl, list(
-      "CData", "Lambda.alpha", "Snew", "sigma",
-      "Gamma", "ClassificationSingleCurve", "Nclusters", "M"
-    ), envir = environment())
-
-    ALL.runs <-
-      parLapply(cl, IDcurves, function(x_id) {
+    ALL.runs <- .mc_lapply(
+      IDcurves,
+      function(x_id) {
         tryCatch(
           {
             do.call(
@@ -172,11 +190,22 @@ setMethod(
             return(err.list)
           }
         )
-      })
-
-    stopCluster(cl)
+      },
+      cores = cores,
+      seed = seed,
+      scheduling = 2
+    )
 
     names(ALL.runs) <- paste0("ID_", IDcurves)
+    failed <- vapply(ALL.runs, function(x) !is.null(x$Error), logical(1))
+    if (any(failed)) {
+      stop(
+        "Classification failed for: ",
+        paste(IDcurves[failed], collapse = ", "), ". ",
+        paste(vapply(ALL.runs[failed], `[[`, character(1), "Error"), collapse = "; "),
+        call. = FALSE
+      )
+    }
 
     # Extract weights (probabilities)
     df <- as.data.frame(t(sapply(ALL.runs, function(x) x$prob)), row.names = F)
@@ -269,17 +298,9 @@ ClassificationSingleCurve <- function(CData_i, Snew, Gamma, sigma, Lambda.alpha,
 
     mu_i <- Snew %*% Lambda.alpha[, i] # (par$lambda.zero + par$Lambda %*% alphai )
 
-    pi_val <- mvtnorm::dmvnorm(
-      x = x,
-      mean = mu_i,
-      sigma = Sigma
-    )
-
-    log_pi <- mvtnorm::dmvnorm(
-      x = x,
-      mean = mu_i,
-      sigma = Sigma, log = T
-    ) + log(params_pi[i])
+    log_density <- .mc_mvn_log_density(x, as.vector(mu_i), Sigma)
+    log_pi <- log_density + log(pmax(params_pi[i], .Machine$double.xmin))
+    pi_val <- exp(log_density)
 
     return(data.frame(log_pi = log_pi, pi = pi_val, cluster = i))
   }, Snew = Si, sigma = sigma, Gamma = Gamma, Lambda.alpha = Lambda.alpha, CData_i = CData_i, params_pi = pi)
@@ -288,7 +309,7 @@ ClassificationSingleCurve <- function(CData_i, Snew, Gamma, sigma, Lambda.alpha,
 
   ## calculate the probs to belong in the clusters
 
-  Pcl$class <- Pcl$pi * pi / sum(Pcl$pi * pi)
+  Pcl$class <- .mc_softmax_log(Pcl$log_pi)
 
   CData_i$cluster <- Pcl$cluster[which.max(Pcl$log_pi)]
   Pclass <- Pcl$class

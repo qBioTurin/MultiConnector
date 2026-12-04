@@ -10,7 +10,7 @@ PlotTimeSeries(data, feature = NULL, labels)
 \S4method{PlotTimeSeries}{CONNECTORData}(data, feature = NULL, labels)
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object.}
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object.}
 
 \item{feature}{Optional single character string naming an annotation column.}
 

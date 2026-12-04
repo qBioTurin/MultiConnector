@@ -8,8 +8,12 @@
 #' @param i Optional character vector naming measures to analyse. `NULL` analyses
 #'   every measure.
 #' @param p Integer vector of candidate spline-basis dimensions.
-#' @param cores Positive integer number of worker processes. At most ten workers
-#'   are used.
+#' @param cores Positive integer controlling execution. `cores = 1` is always
+#'   sequential; `cores > 1` activates future execution across CV folds. An
+#'   active [future::plan()] is honoured; otherwise a temporary multisession
+#'   plan is created. There are at most ten independent folds per measure.
+#' @param seed Positive integer seed used to construct folds and parallel RNG
+#'   streams, or `NULL` to use the current RNG state.
 #'
 #' @return A named list containing one patchwork diagnostic plot per analysed
 #' measure, plus:
@@ -36,7 +40,8 @@
 setGeneric("estimatepDimension", function(data,
                                           i = NULL,
                                           p,
-                                          cores = 1) {
+                                          cores = 1,
+                                          seed = 2404) {
   standardGeneric("estimatepDimension")
 })
 
@@ -46,13 +51,20 @@ setMethod("estimatepDimension",
   function(data,
            i = NULL,
            p,
-           cores = 1) {
+           cores = 1,
+           seed = 2404) {
+    cores <- .mc_positive_integer(cores, "cores")
+    restore_plan <- .mc_activate_future_plan(cores)
+    on.exit(restore_plan(), add = TRUE)
+    if (!is.null(seed)) {
+      seed <- .mc_positive_integer(seed, "seed")
+    }
     start <- Sys.time()
     res <- list()
     measures <- sort(as.character(unique(data@curves$measureID)))
     
     if (length(measures) == 1) {
-      resOne <- estimatepDimensionPerObs(data, p, cores)
+      resOne <- estimatepDimensionPerObs(data, p, cores, seed)
 
       time_diff <- Sys.time() - start
       time_value <- round(as.numeric(time_diff), 2)
@@ -64,15 +76,15 @@ setMethod("estimatepDimension",
       res <- lapply(measures, function(j) {
         curve <- filter(data@curves, measureID == j)
         invisible(capture.output(connect <- ConnectorData(curve, data@annotations)))
-        result <- estimatepDimensionPerObs(connect, p, cores)
+        result <- estimatepDimensionPerObs(connect, p, cores, seed)
         return(result)
       })
       names(res) <- measures
-    } else if (i %in% measures) {
+    } else if (all(i %in% measures)) {
       res <- lapply(i, function(j) {
         curve <- filter(data@curves, measureID == j)
         invisible(capture.output(connect <- ConnectorData(curve, data@annotations)))
-        result <- estimatepDimensionPerObs(connect, p, cores)
+        result <- estimatepDimensionPerObs(connect, p, cores, seed)
         return(result)
       })
       names(res) <- i
@@ -103,13 +115,13 @@ setMethod("estimatepDimension",
   }
 )
 
-setGeneric("estimatepDimensionPerObs", function(data, p, cores) {
+setGeneric("estimatepDimensionPerObs", function(data, p, cores, seed = 2404) {
   standardGeneric("estimatepDimensionPerObs")
 })
 
 setMethod("estimatepDimensionPerObs",
   signature = c("CONNECTORData"),
-  function(data, p, cores) {
+  function(data, p, cores, seed = 2404) {
     start <- Sys.time()
 
     if (length(unique(data@dimensions$curvesID)) > 9) {
@@ -118,171 +130,63 @@ setMethod("estimatepDimensionPerObs",
       splits <- length(unique(data@dimensions$curvesID))
     }
 
-    curve <- sample(data@dimensions$curvesID)
+    curve <- .mc_local_seed(seed, sample(data@dimensions$curvesID))
     Allsplits <-
       split(curve, cut(seq_along(data@dimensions$curvesID), breaks = splits))
 
     grid <- data@TimeGrids[[1]]
     Lgrid <- length(data@TimeGrids[[1]])
     # pmax <- min(data@dimensions$nTimePoints)
+    if (anyNA(p) || any(!is.finite(p)) || any(p != as.integer(p)) || any(p < 2L)) {
+      stop("Every candidate in 'p' must be an integer >= 2.", call. = FALSE)
+    }
+    p <- sort(unique(as.integer(p)))
     if (max(p) > Lgrid) {
-      p <- min(p):Lgrid
+      removed <- p[p > Lgrid]
+      p <- p[p <= Lgrid]
       warning(
         paste(
-          "The maximum value of p should not be larger than the length of the grid. Thus the range of p is fixed from",
-          min(p),
-          "to",
-          Lgrid,
-          ".\n"
+          "Removed basis dimensions larger than the time grid:",
+          paste(removed, collapse = ", ")
         )
       )
-    }
-    if (cores == 1) {
-      crossvalid <- lapply(1:splits, function(step) {
-        tryCatch(
-          {
-            omp_set_num_threads(1)
-            SampleTestSet <- sort(Allsplits[[step]])
-            SampleTrainSet <- unname(unlist(Allsplits[-step]))
-            TestSet <-
-              data@curves[data@curves$curvesID %in% SampleTestSet, ]
-            TrainingSet <-
-              data@curves[data@curves$curvesID %in% SampleTrainSet, ]
-            # trasforma la colonna ID di TrainingSet in valori numerici
-            TrainingSet$IDnum <-
-              as.numeric(as.factor(TrainingSet$curvesID))
-            TestSet$IDnum <-
-              as.numeric(as.factor(TestSet$curvesID)) # davedere
-            # create data.funcit a tibble composed by TrainingTestSet plus a new column with the value of data@dimensions[2] matching the ID
-
-
-            # data.funcit <- TrainingSet #%>%
-            # mutate(timepos = match(TrainingSet$time, grid)) #da vedere
-
-            Crosslikelihood <-
-              sapply(p, function(p_value) {
-                names(p_value) <- unique(data@curves$measureID)
-                Calclikelihood(
-                  p = p_value,
-                  data.funcit = TrainingSet,
-                  TestSet = TestSet
-                )
-              })
-
-            return(tibble(
-              p = p,
-              Crosslikelihood = Crosslikelihood,
-              fold = step
-            ))
-          },
-          error = function(e) {
-            err <-
-              paste(
-                "Error in prediction:",
-                conditionMessage(e),
-                TrainingSet$time,
-                grid,
-                "\n"
-              )
-            return(err)
-          }
-        )
-      })
-    } else {
-      nworkers <- detectCores() - 1
-      if (nworkers < cores) {
-        cores <- nworkers
+      if (length(p) == 0L) {
+        stop("No valid candidate basis dimensions remain.", call. = FALSE)
       }
-      if (cores > 10) {
-        cores <- 10
-      }
-      variables_to_export <-
-        c(
-          "data",
-          "p",
-          "Calclikelihood",
-          "fclustMstepNEW",
-          "fclustEstep",
-          "fclustconst",
-          "Likelihood",
-          "Allsplits",
-          #"fclust",
-          "fclust_pred",
-          "fclustconst",
-          "intfclust",
-          "presetKmeans",
-          "justKmeans"
-        )
-      cl <- makeCluster(cores)
-      clusterExport(
-        cl = cl,
-        varlist = variables_to_export,
-        envir = environment()
-      )
-
-
-      clusterEvalQ(cl, {
-        library(dplyr)
-        library(MASS)
-        library(splines)
-        library(parallel)
-        library(Matrix)
-        library(rlist)
-        library(RhpcBLASctl)
-      })
-      
-      crossvalid <- parLapply(cl, 1:splits, function(step) {
-        tryCatch(
-          {
-            omp_set_num_threads(1)
-            SampleTestSet <- sort(Allsplits[[step]])
-            SampleTrainSet <- unname(unlist(Allsplits[-step]))
-            TestSet <-
-              data@curves[data@curves$curvesID %in% SampleTestSet, ]
-            TrainingSet <-
-              data@curves[data@curves$curvesID %in% SampleTrainSet, ]
-            # trasforma la colonna ID di TrainingSet in valori numerici
-            TrainingSet$IDnum <-
-              as.numeric(as.factor(TrainingSet$curvesID))
-            TestSet$IDnum <-
-              as.numeric(as.factor(TestSet$curvesID)) # davedere
-            # create data.funcit a tibble composed by TrainingTestSet plus a new column with the value of data@dimensions[2] matching the ID
-
-
-            # data.funcit <- TrainingSet #%>%
-            # mutate(timepos = match(TrainingSet$time, grid)) #da vedere
-
-            Crosslikelihood <-
-              sapply(p, function(p_value) {
-                names(p_value) <- unique(data@curves$measureID)
-                Calclikelihood(
-                  p = p_value,
-                  data.funcit = TrainingSet,
-                  TestSet = TestSet
-                )
-              })
-
-            return(tibble(
-              p = p,
-              Crosslikelihood = Crosslikelihood,
-              fold = step
-            ))
-          },
-          error = function(e) {
-            err <-
-              paste(
-                "Error in prediction:",
-                conditionMessage(e),
-                TrainingSet$time,
-                grid,
-                "\n"
-              )
-            return(err)
-          }
-        )
-      })
-      stopCluster(cl)
     }
+    crossvalid <- .mc_lapply(
+      seq_len(splits),
+      function(step) {
+        tryCatch({
+          SampleTestSet <- sort(Allsplits[[step]])
+          SampleTrainSet <- unname(unlist(Allsplits[-step]))
+          TestSet <- data@curves[data@curves$curvesID %in% SampleTestSet, ]
+          TrainingSet <- data@curves[data@curves$curvesID %in% SampleTrainSet, ]
+          TrainingSet$IDnum <- as.numeric(as.factor(TrainingSet$curvesID))
+          TestSet$IDnum <- as.numeric(as.factor(TestSet$curvesID))
+
+          Crosslikelihood <- vapply(p, function(p_value) {
+            names(p_value) <- unique(data@curves$measureID)
+            Calclikelihood(
+              p = p_value,
+              data.funcit = TrainingSet,
+              TestSet = TestSet
+            )
+          }, numeric(1))
+
+          tibble(
+            p = p,
+            Crosslikelihood = Crosslikelihood,
+            fold = step
+          )
+        }, error = function(e) {
+          structure(conditionMessage(e), class = "mc_cv_error")
+        })
+      },
+      cores = cores,
+      seed = seed,
+      scheduling = 1
+    )
     
     crossvalid <- crossvalid[sapply(crossvalid, is_tibble)]
     
@@ -509,10 +413,7 @@ setMethod("Likelihood",
 
     #Vi <- base.i %*% Gamma %*% t(base.i) + sigma^2 * diag(n.i)
     mui <- base.i %*% mu
-    invVi <- ginv(Vi)
-    result <-
-      -1 / 2 * c(determinant(Vi)$modulus) - n.i / 2 * log(2 * pi) - 1 / 2 *
-        t(Yi - mui) %*% invVi %*% (Yi - mui)
+    result <- .mc_mvn_log_density(Yi, as.vector(mui), Vi)
 
     return(result)
   }
@@ -520,16 +421,13 @@ setMethod("Likelihood",
 
 
 first_relmax_col <- function(x, colnames_x, tol = 0.1) {
-  n <- length(x)
-  #  first column within tol of the row max
-  # tol = 0.1 means "within 10% of the max"
-  m <- max(x, na.rm = TRUE)
-  idx <- which(x >= (1 + tol) * m)
-  if (length(idx) > 0) {
-    p <- colnames_x[idx[1]]
-  } else {
-    p <- colnames_x[which.max(x)]
+  if (!any(is.finite(x))) {
+    return(NA_real_)
   }
+  m <- max(x, na.rm = TRUE)
+  threshold <- m - tol * max(1, abs(m))
+  idx <- which(is.finite(x) & x >= threshold)
+  p <- colnames_x[idx[1]]
 
   return(as.numeric(p))
 }

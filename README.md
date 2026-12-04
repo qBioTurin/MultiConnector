@@ -32,11 +32,11 @@
 ### From GitHub (Recommended)
 
 ```r
-# Install devtools if you haven't already
-install.packages("devtools")
+# Install remotes if you haven't already
+install.packages("remotes")
 
 # Install MultiConnector from GitHub
-devtools::install_github("qBioTurin/MultiConnector")
+remotes::install_github("qBioTurin/MultiConnector")
 ```
 
 ### Dependencies
@@ -49,10 +49,10 @@ packages <- c("dplyr", "ggplot2", "splines", "Matrix", "parallel",
               "readxl", "readr", "tibble", "magrittr", "patchwork")
 install.packages(packages)
 
-if (!require(devtools)) {
-    install.packages('devtools')
+if (!require(remotes)) {
+    install.packages('remotes')
 }
-devtools::install_github('erocoar/gghalves')
+remotes::install_github('erocoar/gghalves')
 ```
 
 ## Data Format Requirements
@@ -118,7 +118,8 @@ Subject (subjID) ──┬── Measure 1 (measureID) ──── Observations
 |----------|---------|
 | `ConnectorData()` | Import and prepare data for analysis |
 | `estimatepDimension()` | Determine optimal spline dimensions |
-| `estimateCluster()` | Perform clustering analysis |
+| `estimateCluster()` | Perform CPU clustering, optionally using multiple cores |
+| `estimateClusterGPU()` | Perform clustering with single-process GPU assessment |
 | `selectCluster()` | Choose optimal clustering configuration |
 | `validateCluster()` | Assess clustering quality |
 | `plot()` | Intelligent plotting dispatch |

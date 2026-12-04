@@ -10,7 +10,7 @@ setClusterNames(object, names)
 \S4method{setClusterNames}{CONNECTORDataClustered}(object, names)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 
 \item{names}{A unique character vector with one label for each cluster, in
 numeric cluster order.}

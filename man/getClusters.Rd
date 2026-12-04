@@ -10,7 +10,7 @@ getClusters(object)
 \S4method{getClusters}{CONNECTORDataClustered}(object)
 }
 \arguments{
-\item{object}{A \linkS4class{CONNECTORDataClustered} object.}
+\item{object}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object.}
 }
 \value{
 A data frame with one row per subject and columns \code{subjID} and

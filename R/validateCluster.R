@@ -122,7 +122,8 @@ setMethod("validateCluster", signature(CONNECTORDataClustered = "CONNECTORDataCl
       })
       bi <- min(bi_all)
       si <- if (table(cluster_assignments)[current_cluster] > 1) {
-        (bi - ai) / max(ai, bi)
+        denom_si <- max(ai, bi)
+        if (denom_si > 0) (bi - ai) / denom_si else 0
       } else {
         0
       }

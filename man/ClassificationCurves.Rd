@@ -10,7 +10,8 @@ ClassificationCurves(
   CONNECTORDataClustered,
   cores = 1,
   entropyCutoff = 1,
-  probCutoff = 0.6
+  probCutoff = 0.6,
+  seed = 2404
 )
 
 \S4method{ClassificationCurves}{CONNECTORData,CONNECTORDataClustered}(
@@ -18,26 +19,32 @@ ClassificationCurves(
   CONNECTORDataClustered,
   cores = 1,
   entropyCutoff = 1,
-  probCutoff = 0.6
+  probCutoff = 0.6,
+  seed = 2404
 )
 }
 \arguments{
-\item{data}{A \linkS4class{CONNECTORData} object containing the new curves. Its
+\item{data}{A \link[=CONNECTORData-class]{CONNECTORData} object containing the new curves. Its
 measures must be compatible with those in the fitted model.}
 
-\item{CONNECTORDataClustered}{A \linkS4class{CONNECTORDataClustered} object used as
+\item{CONNECTORDataClustered}{A \link[=CONNECTORDataClustered-class]{CONNECTORDataClustered} object used as
 the reference model.}
 
-\item{cores}{Positive integer number of worker processes used across subjects.}
+\item{cores}{Positive integer controlling execution across subjects.
+\code{cores = 1} is sequential; \code{cores > 1} activates future execution. An
+active \code{\link[future:plan]{future::plan()}} is honoured; otherwise a temporary multisession
+plan is created.}
 
 \item{entropyCutoff}{Numeric entropy threshold. A subject is assigned when its
 entropy is below this value or its largest posterior probability exceeds
 \code{probCutoff}.}
 
 \item{probCutoff}{Numeric threshold for the largest posterior probability.}
+
+\item{seed}{Positive integer used for parallel RNG streams, or \code{NULL}.}
 }
 \value{
-A \linkS4class{CONNECTORDataClassified} object.
+A \link[=CONNECTORDataClassified-class]{CONNECTORDataClassified} object.
 }
 \description{
 Projects new curves onto a fitted functional clustering model and computes
@@ -62,5 +69,5 @@ plot(classified)
 
 }
 \seealso{
-\linkS4class{CONNECTORDataClassified}, \code{\link[=selectCluster]{selectCluster()}}, \code{\link[=plot]{plot()}}
+\link[=CONNECTORDataClassified-class]{CONNECTORDataClassified}, \code{\link[=selectCluster]{selectCluster()}}, \code{\link[=plot]{plot()}}
 }

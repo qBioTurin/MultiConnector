@@ -13,7 +13,7 @@ clustering solution, and interpreting or validating the resulting groups.
 \details{
 The main workflow is:
 \enumerate{
-\item Create a \linkS4class{CONNECTORData} object with \code{\link[=ConnectorData]{ConnectorData()}}.
+\item Create a \link[=CONNECTORData-class]{CONNECTORData} object with \code{\link[=ConnectorData]{ConnectorData()}}.
 \item Inspect candidate spline dimensions with \code{\link[=estimatepDimension]{estimatepDimension()}}.
 \item Fit candidate partitions with \code{\link[=estimateCluster]{estimateCluster()}}.
 \item Select one model with \code{\link[=selectCluster]{selectCluster()}}.
@@ -31,6 +31,11 @@ functional data. \emph{Journal of the American Statistical Association}, 98(462)
 }
 \author{
 \strong{Maintainer}: First Last \email{first.last@example.com}
+
+Authors:
+\itemize{
+  \item First Last \email{first.last@example.com}
+}
 
 }
 \keyword{internal}
